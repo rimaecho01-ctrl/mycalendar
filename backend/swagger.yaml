@@ -1,0 +1,1887 @@
+openapi: 3.0.3
+info:
+  title: MyCalendar API
+  version: v0.2
+  description: |
+    # MyCalendar REST API 명세
+
+    | 항목 | 내용 |
+    |---|---|
+    | 문서 버전 | v0.2 |
+    | 상태 | 초안 |
+    | 최종 수정일 | 2026-12-09 |
+    | 기준 문서 | 1-domain-definition.md v0.4, 2-prd.md v0.3, 3-user-scenario.md v0.2, 4-wireframes.md v0.3, 5-project-principle.md v0.1, 6-arch-diagram.md v0.1, 7-erd.md v0.1, 7-schema.sql v0.1, 8-plan.md v0.1 |
+
+    ### 변경 이력
+
+    | 버전 | 일자 | 작성자 | 변경 내용 |
+    |---|---|---|---|
+    | v0.1 | 2026-12-09 | api-designer (Claude) | 최초 작성. 공통 규약, 엔드포인트 25개, 오류 코드 목록, 가정·미결 사항(APQ) 정리. |
+    | v0.2 | 2026-12-09 | document-engineer (Claude) | docs 대조 정정. (1) 일정 등록 요청의 startTime·endTime 필수 해제: 시간은 선택 항목이며 생략하거나 둘 다 null이면 종일 일정(BR-09, SC-05 A2). (2) APQ-11·12 근거 문구 정정: 공유 일정의 카테고리 숨김과 구독자에게 공유 범위 미노출은 4-wireframes SCR-08·SCR-15, 8-plan BE-10·BE-11에서 이미 [가정]으로 정해져 있어 이 명세가 그대로 따르고, 끝난 요청의 범위 노출만 DQ-08로 남김. |
+
+    > 표기: **[결정]** 기준 문서에서 확정된 내용 / **[가정]** 기준 문서에 없거나 문서끼리 어긋나 이 명세가 제안한 내용(확인 필요, 아래 '가정·미결 사항' 표의 APQ-xx).
+    > BR·UC·REQ는 도메인 정의서, FR·NFR·PQ는 PRD, SC·F는 사용자 시나리오, SCR·W는 와이어프레임, L·N·S·AQ는 프로젝트 원칙, DQ는 ERD, PA는 작업 계획 ID다.
+    >
+    > `info.version`(v0.2)은 이 명세 문서의 버전이다. URL의 `/api/v1`은 API 계약의 주 버전이며 하위 호환을 깨는 변경이 있을 때만 `/api/v2`로 올린다(L-10, NFR-10). 같은 이력이 `x-changelog`에 구조화되어 있다.
+
+    ## 1. 공통 규약
+
+    | 항목 | 규약 | 근거 |
+    |---|---|---|
+    | 기본 경로 | 모든 경로는 `/api/v1`로 시작한다. URL은 kebab-case 복수 명사, 상태 전이는 동작 하위 경로(`/approve` 등). | L-10, L-12, N-04 [결정] / 동작 경로 이름 [가정 APQ-01] |
+    | 형식 | 요청·응답 본문은 `application/json; charset=utf-8`, 필드는 camelCase. 요청 스키마에 정의되지 않은 필드는 400으로 거부한다. | N-02, S-08 |
+    | 인증 | `Authorization: Bearer <JWT 액세스 토큰>`(15분). 예외: `POST /auth/signup`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `GET /health`. 토큰에는 권한이 없고 소유·공유 권한은 매 요청 DB로 확인한다. | PRD 5.1, S-03 [결정] |
+    | 리프레시 토큰 | 웹: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` 쿠키(7일). 모바일: 응답·요청 본문 `refreshToken`(30일). 사용할 때마다 회전한다. | PRD 5.1, S-05 [결정] / 클라이언트 구분 방법·쿠키 이름 [가정 APQ-06] |
+    | 교차 출처 | CORS는 `app.` 출처 하나만 허용(credentials 허용). 쿠키를 쓰는 `/auth/refresh`, `/auth/logout`은 `Origin`이 `app.` 출처가 아니면 403. | S-06 [결정] |
+    | 일정 기간 | `startDate`/`endDate`: `"YYYY-MM-DD"`, `startTime`/`endTime`: `"HH:mm"`(24시간제) 또는 `null`. 두 시간이 모두 `null`이면 종일 일정. 모든 값은 KST 로컬 값이다. | N-04, BR-09, BR-11 [결정] |
+    | 시각 기록 | `requestedAt`, `decidedAt`, `endedAt`, `createdAt`, `updatedAt` 등은 `+09:00` 오프셋 ISO 8601(예: `2026-12-08T10:12:00+09:00`). | N-04 [가정, 원칙 문서] |
+    | 파생 값 | 진행 상태(`progressStatus`)와 반복 회차(Occurrence)는 저장하지 않고 서버가 요청 시점 KST로 계산해 응답에 넣는다. 클라이언트는 다시 계산하지 않는다. | BR-11, BR-13, BR-14, L-09 [결정] |
+    | 글자 수 | 길이 제한(제목 100, 사유 200, 카테고리 이름 20, 설명 2,000, 표시 이름 30)은 앞뒤 공백 제거 후 **화면 글자(grapheme) 단위**로 센다. JSON Schema `maxLength`(코드 포인트 단위)는 쓰지 않고 `x-maxGraphemes`로 표시한다. | BR-10, BR-20, BR-47, DQ-01 [결정] |
+    | 이메일 | 가입·로그인·공유 요청 대상 이메일은 서버가 앞뒤 공백 제거 + 소문자로 정규화한 뒤 비교한다. | AQ-06, F-08 [가정 APQ-22] |
+    | 식별자 | 모든 `id`는 정수(int64). | 7-erd 0장 [가정 APQ-20] |
+    | 목록 봉투 | 목록 응답은 `{ "items": [...] }`. 페이징하는 목록(일정 목록)만 `page`(`limit`, `offset`, `totalCount`)를 더한다. | [가정 APQ-14] |
+    | 페이징 | `limit`(기본 50, 1~100), `offset`(기본 0). | W-02, PA-07 [가정 APQ-14] |
+    | 다중 값 파라미터 | 같은 이름을 반복한다(`ownerIds=1&ownerIds=7`). | [가정] |
+    | 권한 없는 리소스 | 남의 리소스, 볼 수 없는 공유 일정, 그 동작의 주체가 아닌 사용자의 요청은 존재를 드러내지 않도록 **404**로 응답한다. 403은 `Origin` 검사에만 쓴다. | AQ-04, S-04 [가정 APQ-02] |
+    | 동시 전이 | 공유 요청 상태 전이는 조건부 UPDATE로 먼저 반영된 것만 유효하고, 나중 요청이나 현재 상태에서 허용되지 않는 동작은 **409 `SHARE_REQUEST_ALREADY_PROCESSED`**. | AQ-03, F-12, S-09 [가정 APQ-03] |
+    | 캐시 | 모든 응답에 `Cache-Control: no-store`. | [가정] |
+
+    ## 2. 오류 형식
+
+    모든 오류는 HTTP 상태 코드와 아래 본문 하나로 반환한다(L-11). 클라이언트는 `error.code`로 분기한다. 코드는 한 번 정하면 바꾸지 않고(N-05), 새 코드가 추가될 수 있으므로 모르는 코드는 상태 코드 기준의 일반 오류로 처리한다.
+
+    ```json
+    { "error": { "code": "VALIDATION_FAILED", "message": "입력값을 확인해 주세요.", "details": [ { "field": "title", "reason": "TOO_LONG" } ] } }
+    ```
+
+    | HTTP | code | 상황 | 근거 |
+    |---|---|---|---|
+    | 400 | `VALIDATION_FAILED` | 형식·필수·길이 오류, 정의되지 않은 필드, 도메인 입력 규칙 위반. 상세 사유는 `details[].reason`(아래 표). | S-08, BR-08~10, BR-20, BR-23, BR-44, BR-46, BR-47 |
+    | 400 | `SHARE_REQUEST_SELF` | 자기 자신에게 공유 요청 | BR-21, 8-plan BE-08 |
+    | 401 | `UNAUTHENTICATED` | 액세스 토큰 없음·서명 오류·만료. 클라이언트는 refresh 후 1회 재시도한다. 응답에 `WWW-Authenticate: Bearer`. | FR-03, PRD 5.1 |
+    | 401 | `INVALID_CREDENTIALS` | 이메일 또는 비밀번호 불일치(어느 쪽인지 구분하지 않음) | FR-02 |
+    | 401 | `REFRESH_TOKEN_INVALID` | 리프레시 토큰 없음·만료·폐기·재사용(유예 시간 안 재사용 포함) | PRD 5.1, AQ-01 |
+    | 403 | `ORIGIN_NOT_ALLOWED` | 쿠키 경로(`/auth/refresh`, `/auth/logout`)의 `Origin`이 `app.` 출처가 아님 | S-06 |
+    | 404 | `RESOURCE_NOT_FOUND` | 존재하지 않는 경로 | 8-plan BE-02 |
+    | 404 | `SCHEDULE_NOT_FOUND` | 없거나 볼 수 없는 일정, 또는 소유자가 아닌 사용자의 변경 시도 | BR-02, BR-03, BR-17, AQ-04 |
+    | 404 | `CATEGORY_NOT_FOUND` | 없거나 남의 카테고리(경로 또는 본문의 `categoryId`·`sharedCategoryIds`) | BR-04, AQ-04 |
+    | 404 | `SHARE_REQUEST_NOT_FOUND` | 없거나 당사자가 아닌 공유 요청, 또는 그 동작의 주체가 아닌 당사자 | AQ-04, NFR-03 (5) |
+    | 404 | `USER_NOT_FOUND` | 공유 요청 대상 이메일이 미가입("해당 사용자를 찾을 수 없습니다") | PQ-08, BR-41 |
+    | 409 | `EMAIL_ALREADY_EXISTS` | 이미 가입된 이메일 | FR-01 |
+    | 409 | `CATEGORY_NAME_DUPLICATE` | 같은 사용자 안 카테고리 이름 중복(공백 제거, 대소문자 무시, '기본' 포함) | BR-07 |
+    | 409 | `DEFAULT_CATEGORY_IMMUTABLE` | '기본' 카테고리 이름 변경·삭제 | BR-05 [가정 APQ-09] |
+    | 409 | `SHARE_REQUEST_DUPLICATE` | 같은 요청자→소유자 쌍에 '요청됨'·'승인' 요청이 이미 있음 | BR-22 |
+    | 409 | `SHARE_REQUEST_ALREADY_PROCESSED` | 현재 상태에서 허용되지 않는 전이(끝난 공유, 승인된 요청 취소 등)나 동시 전이 경합에서 진 요청 | BR-27, BR-42, AQ-03 |
+    | 429 | `LOGIN_LOCKED` | 같은 이메일 5회 연속 로그인 실패 후 5분간 차단. `Retry-After` 헤더와 `details[0].lockedUntil`. | NFR-03 (3), AQ-05 [가정 APQ-04] |
+    | 500 | `INTERNAL_ERROR` | 예상하지 못한 서버 오류. 변경은 반영되지 않는다(트랜잭션). | NFR-06 |
+    | 503 | `SERVICE_UNAVAILABLE` | `GET /health`에서 DB 연결 실패 | S-14 |
+
+    `VALIDATION_FAILED`의 `details[].reason` 값:
+
+    | reason | 뜻 | 근거 |
+    |---|---|---|
+    | `REQUIRED` | 필수 값 없음 | BR-08, BR-10, BR-20 |
+    | `UNKNOWN_FIELD` | 정의되지 않은 필드 | S-08 |
+    | `INVALID_FORMAT` | 형식 오류(날짜·시간·이메일·숫자 등) | N-04 |
+    | `INVALID_VALUE` | 허용되지 않는 값(열거형 밖, 빈 수정 본문 등) | - |
+    | `BLANK` | 공백만 입력 | BR-20, BR-47 |
+    | `TOO_SHORT` / `TOO_LONG` | 길이 범위 밖(비밀번호 8~64자 포함) | BR-10, BR-20, BR-47, PQ-05 |
+    | `PERIOD_END_BEFORE_START` | 종료일시가 시작일시보다 빠름 | BR-08 |
+    | `TIME_PAIR_REQUIRED` | 시작·종료 시간 중 한쪽만 입력 | BR-09 |
+    | `RECURRENCE_UNTIL_BEFORE_START` | 반복 종료일이 첫 회차 시작일보다 빠름 | BR-44 |
+    | `RECURRENCE_PERIOD_EXCEEDS_FREQUENCY` | 일정 기간이 반복 주기 상한(매일 1일, 매주 7일, 매월 28일, 매년 365일)보다 김 | BR-46 |
+    | `SHARED_CATEGORY_REQUIRED` | 공유 카테고리 0개로 승인·변경 | BR-23, BR-40 |
+    | `RANGE_INCOMPLETE` | 기간 필터의 시작·종료 중 한쪽만 지정 | W-03 [가정 APQ-15] |
+    | `RANGE_END_BEFORE_START` | 기간 필터·캘린더 범위의 종료일이 시작일보다 빠름 | W-03 |
+    | `RANGE_TOO_LARGE` | 캘린더 조회 범위가 상한(62일)을 넘음 | PA-09 [가정 APQ-16] |
+    | `ALL_DAY_CONVERSION_NOT_ALLOWED` | 드래그 이동으로 종일↔시간 일정 전환 시도 | BR-36, F-10 |
+    | `OCCURRENCE_NOT_FOUND` | 드래그 이동의 기준 회차가 그 일정의 회차가 아님 | BR-18 [가정 APQ-18] |
+
+    ## 3. 리소스
+
+    | 리소스 | 경로 | 도메인 개념 |
+    |---|---|---|
+    | 인증 | `/auth/*` | User, 액세스·리프레시 토큰(PRD 5.1) |
+    | 카테고리 | `/categories` | Category(애그리거트) |
+    | 일정 | `/schedules` | Schedule(애그리거트 루트) + Period, RecurrenceRule(값 객체), 진행 상태(파생) |
+    | 회차 | `/occurrences` | Occurrence(파생, 저장하지 않음). 캘린더 조회 전용. |
+    | 공유 요청 | `/share-requests` | ShareRequest(애그리거트 루트), 상태 머신(도메인 5.2) |
+    | 시스템 | `/health` | 운영(S-14) |
+
+    공유 요청 상태별 동작(도메인 5.2, SC 5장):
+
+    | 현재 상태 | 요청자(A) | 소유자(B) | 시스템 |
+    |---|---|---|---|
+    | REQUESTED | `POST /cancel` → CANCELLED | `POST /approve` → APPROVED, `POST /reject` → REJECTED | - |
+    | APPROVED | `POST /unsubscribe` → UNSUBSCRIBED | `PUT /shared-categories`(상태 유지), `POST /stop` → STOPPED | 카테고리 삭제로 공유 카테고리 0개 → STOPPED(BR-38) |
+    | REJECTED, CANCELLED, STOPPED, UNSUBSCRIBED | 없음(새 요청만) | 없음 | - |
+
+    ## 4. 가정·미결 사항
+
+    | ID | 내용 | 근거(문서 간 모순·미정) | 이 명세의 처리 [가정] |
+    |---|---|---|---|
+    | APQ-01 | 동작 엔드포인트와 하위 경로 이름 | L-12, 8-plan BE 공통 기준이 경로 상세를 API 설계에 위임 | `/share-requests/{id}/approve·reject·cancel·stop·unsubscribe`, `/share-requests/{id}/shared-categories`, `/schedules/{id}/move`, `/categories/{id}/deletion-impact`, 캘린더 조회 `/occurrences` |
+    | APQ-02 | 403과 404 선택, 당사자이지만 주체가 아닌 동작 | AQ-04는 404 권장. 8-plan BE-08은 "B·C의 취소는 404", BE-17은 "A의 변경은 409 또는 404"로 어긋남 | 남의 리소스와 주체가 아닌 당사자의 동작 모두 404 |
+    | APQ-03 | 상태 전이 경합·허용되지 않는 전이 | AQ-03 권장안, NFR-06에는 아직 없음 | 409 `SHARE_REQUEST_ALREADY_PROCESSED` 하나로 응답 |
+    | APQ-04 | 로그인 시도 제한 방식 | NFR-03 (3)은 "5분 **지연**", AQ-05·F-11·SCR-01은 "5분 **차단**"으로 어긋남 | 차단: 429 `LOGIN_LOCKED` + `Retry-After` + `lockedUntil` |
+    | APQ-05 | 리프레시 토큰 회전 유예 시간 | AQ-01·PA-02는 10초 유예, PRD 5.1에는 유예 없음 | 계약상 두 경우 모두 401 `REFRESH_TOKEN_INVALID`(클라이언트는 새 쿠키로 1회 재시도). 유예 여부는 서버 내부 동작 |
+    | APQ-06 | 웹·모바일 구분과 쿠키 이름 | DB에 `client_type`(WEB/MOBILE)이 있으나 서버가 구분하는 방법이 문서에 없음 | 가입·로그인 본문 `clientType`(기본 WEB). MOBILE이면 `refreshToken`을 본문으로 주고받고 쿠키를 쓰지 않음. 쿠키 이름 `refresh_token` |
+    | APQ-07 | 가입 직후 자동 로그인 | F-05 [가정], SCR-02 | 가입 응답이 로그인과 같은 토큰을 발급(201) |
+    | APQ-08 | 현재 사용자 정보 | PA-05 | 별도 `/me` 없이 가입·로그인·refresh 응답에 `user` 포함 |
+    | APQ-09 | '기본' 카테고리 변경·삭제의 상태 코드 | 8-plan BE-05가 "409 또는 400, 구현 시 고정"으로 미정 | 409 `DEFAULT_CATEGORY_IMMUTABLE` |
+    | APQ-10 | 카테고리 공유 수와 삭제 영향 미리보기 | PA-06, F-04, W-10. FR-05 인수 기준에는 없음 | `Category.sharedCount`, `GET /categories/{id}/deletion-impact` 제공 |
+    | APQ-11 | 공유된 일정의 카테고리 노출 | BR-43은 "모든 필드"라 하나, 4-wireframes SCR-08·W-09와 8-plan BE-11이 카테고리 숨김을 [가정]으로 이미 채택함(BR-43과의 어긋남은 docs에서 미해소) | 공유된 일정은 `categoryId`·`categoryName`을 `null`로 반환(BR-04: B의 카테고리는 A의 것이 아님) |
+    | APQ-12 | 공유 범위(`sharedCategoryIds`) 노출 대상 | 구독자(A)에게 미노출은 4-wireframes SCR-15·W-09·F-12와 8-plan BE-10에서 [가정]으로 이미 정해짐. 끝난 요청의 범위 노출은 DQ-08이 API 설계로 넘김 | 소유자(B)가 보고 상태가 APPROVED일 때만 값, 그 밖은 `null`(구독자 미노출은 위 결정을 따르고, 끝난 요청의 비노출은 [가정]) |
+    | APQ-13 | 진행 상태 값 이름 | 도메인 5.1에 API 값 정의 없음 | 상태 다이어그램 이름을 따라 `NOT_STARTED`, `IN_PROGRESS`, `OVERDUE`(기한 초과 미완료), `DONE`(완료) |
+    | APQ-14 | 목록 페이징 | W-02(50건 더 보기), PA-07, 8-plan BE-11 "offset 또는 커서" | `limit`/`offset`, 기본 50·최대 100, `totalCount` 포함. 일정 목록만 페이징 |
+    | APQ-15 | 체크박스 필터의 '선택 없음'과 기간 필터 한쪽 입력 | BR-31·33은 체크된 대상만 표시. W-03 [가정] | `ownerIds`·`categoryIds` 생략 = 전부. 모두 해제한 상태는 클라이언트가 호출하지 않음. 볼 수 없는 ID는 오류 없이 결과에서 빠짐. 기간은 둘 다 지정하거나 둘 다 생략 |
+    | APQ-16 | 캘린더 조회 범위 상한과 포함 판정 | PA-09 "월 뷰 6주 + 여유"(값 미정) | `rangeStart`~`rangeEnd` 양끝 포함 최대 62일. 회차는 날짜 단위 겹침(BR-28과 같은 방식)으로 포함 |
+    | APQ-17 | 일정 수정 방식과 빈 값 | 수정 방식 문서 없음. DQ-07 설명 빈 값 | `PATCH`(보낸 필드만 바꾸고 합친 결과 전체를 검증). 설명은 공백 제거 후 비면 `null`. `categoryId: null`은 '기본'. 완료 표시도 같은 `PATCH { "completed": … }` |
+    | APQ-18 | 드래그 이동 요청 형식 | BE-16 "날짜 차이 또는 새 시작"만 언급. F-03(종료일도 이동), F-10(전환 거부) [가정] | `POST /schedules/{id}/move` 본문 `occurrenceStartDate`, `targetStartDate`, `targetStartTime`(생략 = 시간 유지) |
+    | APQ-19 | 본문에 남의 카테고리 ID | BE-07은 404, BE-09는 "거부"만 적음 | 둘 다 404 `CATEGORY_NOT_FOUND` |
+    | APQ-20 | 식별자 타입 | 7-erd bigint, DQ-06 | JSON 정수(int64). 2^53 이하로 가정 |
+    | APQ-21 | 비밀번호 길이 계산 단위 | PQ-05 8~64자, 계산 단위 미정 | 코드 포인트 단위(`minLength`/`maxLength`) |
+    | APQ-22 | 이메일 정규화 | AQ-06, F-08 [가정] | 서버가 공백 제거 + 소문자로 정규화 후 저장·비교 |
+    | APQ-23 | 중복 제출 방지(멱등 키) | 문서에 없음. 화면은 처리 중 버튼 비활성만 둠 | `Idempotency-Key`를 두지 않음. `POST /schedules` 재시도 시 중복 생성될 수 있음(결정 필요) |
+    | APQ-24 | 목록 정렬 기본값 | SCR-13·14 [가정], 그 밖 미정 | 받은 요청: REQUESTED 먼저 + `requestedAt` 내림차순 / 보낸 요청: `requestedAt` 내림차순 / 카테고리: '기본' 먼저 + 생성 순 / 회차: 시작일시 오름차순 |
+    | APQ-25 | 로그아웃 응답 | FR-02 | 토큰이 없거나 이미 폐기돼도 204(멱등). `Origin` 검사는 그대로 |
+  contact:
+    name: api-designer (Claude)
+x-changelog:
+  - version: v0.1
+    date: "2026-12-09"
+    author: api-designer (Claude)
+    changes: 최초 작성. 공통 규약, 엔드포인트 25개, 오류 코드 목록, 가정·미결 사항(APQ) 정리.
+  - version: v0.2
+    date: "2026-12-09"
+    author: document-engineer (Claude)
+    changes: "docs 대조 정정. (1) 일정 등록 요청의 startTime·endTime 필수 해제: 시간은 선택 항목이며 생략하거나 둘 다 null이면 종일 일정(BR-09, SC-05 A2). (2) APQ-11·12 근거 문구 정정: 공유 일정의 카테고리 숨김과 구독자에게 공유 범위 미노출은 4-wireframes SCR-08·SCR-15, 8-plan BE-10·BE-11에서 이미 [가정]으로 정해져 있어 이 명세가 그대로 따르고, 끝난 요청의 범위 노출만 DQ-08로 남김."
+
+servers:
+  - url: https://api.example.com
+    description: "운영 API 서버(api.<도메인>). 실제 도메인은 미정 [가정]"
+
+tags:
+  - name: auth
+    description: 회원가입·로그인·토큰 갱신·로그아웃 (FR-01~03, UC-01·02, PRD 5.1)
+  - name: categories
+    description: 카테고리 관리 (FR-04·05, UC-03)
+  - name: schedules
+    description: 일정과 캘린더 회차 (FR-06~16, FR-23, UC-04~09)
+  - name: share-requests
+    description: 공유 요청과 상태 전이 (FR-17~22, UC-10~16, 도메인 5.2)
+  - name: system
+    description: 운영 확인 (S-14)
+
+security:
+  - bearerAuth: []
+
+paths:
+  # ---------------------------------------------------------------------------
+  # system
+  # ---------------------------------------------------------------------------
+  /api/v1/health:
+    get:
+      tags: [system]
+      operationId: getHealth
+      summary: 서버·DB 상태 확인
+      description: |
+        DB 연결(`SELECT 1`)까지 확인한다. 인증 없음.
+        관련: S-03, S-14, 8-plan BE-02
+      security: []
+      responses:
+        "200":
+          description: 정상
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+        "503":
+          description: DB 연결 실패 (`SERVICE_UNAVAILABLE`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: { code: SERVICE_UNAVAILABLE, message: 데이터베이스에 연결할 수 없습니다., details: [] }
+
+  # ---------------------------------------------------------------------------
+  # auth
+  # ---------------------------------------------------------------------------
+  /api/v1/auth/signup:
+    post:
+      tags: [auth]
+      operationId: signUp
+      summary: 회원가입(가입 직후 자동 로그인)
+      description: |
+        계정과 '기본' 카테고리를 한 트랜잭션으로 만들고, 로그인과 같은 토큰을 발급한다 [가정 APQ-07].
+        이메일은 정규화해 저장한다 [가정 APQ-22]. 인증 없음.
+        관련: FR-01, UC-01, BR-01, BR-05, BR-47, NFR-03 (2), NFR-08, PQ-05, SC-01
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignUpRequest"
+            example:
+              email: kim@example.com
+              password: correct-horse-1
+              displayName: 김철수
+      responses:
+        "201":
+          description: 가입·로그인 완료. WEB이면 리프레시 토큰 쿠키를 설정한다.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetRefreshCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "409":
+          description: 이미 가입된 이메일 (`EMAIL_ALREADY_EXISTS`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: { code: EMAIL_ALREADY_EXISTS, message: 이미 가입된 이메일입니다., details: [] }
+
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: logIn
+      summary: 로그인
+      description: |
+        이메일·비밀번호가 맞으면 액세스 토큰(15분)과 리프레시 토큰을 발급하고 마지막 로그인 일시를 기록한다.
+        실패 시 어느 값이 틀렸는지 알리지 않는다. 같은 이메일로 5회 연속 실패하면 5분간 차단한다 [가정 APQ-04].
+        차단 중에는 비밀번호가 맞아도 429. 인증 없음.
+        관련: FR-02, UC-02, BR-01, NFR-03 (1)(3), NFR-08, AQ-05, SC-02
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogInRequest"
+      responses:
+        "200":
+          description: 로그인 성공. WEB이면 리프레시 토큰 쿠키를 설정한다.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetRefreshCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          description: 이메일 또는 비밀번호 불일치 (`INVALID_CREDENTIALS`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: { code: INVALID_CREDENTIALS, message: 이메일 또는 비밀번호가 올바르지 않습니다., details: [] }
+        "429":
+          description: 로그인 차단 중 (`LOGIN_LOCKED`)
+          headers:
+            Retry-After:
+              description: 차단 해제까지 남은 초
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: LOGIN_LOCKED
+                  message: 로그인 시도가 5회 실패했습니다. 5분 뒤에 다시 시도해 주세요.
+                  details:
+                    - reason: LOGIN_LOCKED
+                      lockedUntil: "2026-12-09T10:05:00+09:00"
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshTokens
+      summary: 토큰 갱신(리프레시 토큰 회전)
+      description: |
+        WEB은 쿠키로, MOBILE은 본문 `refreshToken`으로 리프레시 토큰을 보낸다. 본문에 `refreshToken`이 있으면 본문을 쓴다.
+        성공하면 기존 토큰을 폐기하고 새 토큰 쌍을 발급한다(회전). 폐기된 토큰이 다시 오면 그 계열 전체를 폐기한다.
+        쿠키를 쓰는 요청은 `Origin`이 `app.` 출처여야 한다. 웹 앱은 시작할 때 이 엔드포인트로 로그인 상태를 복원한다.
+        관련: FR-02, PRD 5.1, S-05, S-06, NFR-10, AQ-01, SC-02 A1·A2·E3
+      security:
+        - refreshCookie: []
+        - {}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: 갱신 성공. WEB이면 새 쿠키를 설정한다.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetRefreshCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          description: |
+            리프레시 토큰 없음·만료·폐기·재사용 (`REFRESH_TOKEN_INVALID`).
+            회전 직후 유예 시간 안의 재사용도 같은 응답이다. 클라이언트는 새 쿠키로 1회만 재시도하고, 또 실패하면 로그인 화면으로 보낸다 [가정 APQ-05].
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: { code: REFRESH_TOKEN_INVALID, message: 로그인이 만료되었습니다. 다시 로그인해 주세요., details: [] }
+        "403":
+          $ref: "#/components/responses/OriginNotAllowed"
+
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logOut
+      summary: 로그아웃
+      description: |
+        리프레시 토큰을 서버에서 폐기하고 쿠키를 지운다. 토큰이 없거나 이미 폐기돼도 204(멱등) [가정 APQ-25].
+        이미 발급된 액세스 토큰은 최대 15분 남는다(RK-09).
+        관련: FR-02, UC-02, PRD 5.1, S-06, SC-02 A3
+      security:
+        - refreshCookie: []
+        - {}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "204":
+          description: 로그아웃 완료. 쿠키를 만료시킨다.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/ClearRefreshCookie"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "403":
+          $ref: "#/components/responses/OriginNotAllowed"
+
+  # ---------------------------------------------------------------------------
+  # categories
+  # ---------------------------------------------------------------------------
+  /api/v1/categories:
+    get:
+      tags: [categories]
+      operationId: listCategories
+      summary: 내 카테고리 목록
+      description: |
+        자기 카테고리만 반환한다. '기본' 먼저, 그다음 생성 순 [가정 APQ-24]. 아이콘(첫 글자)은 저장하지 않으며 클라이언트가 `name`으로 계산한다.
+        권한: 인증된 사용자 본인.
+        관련: FR-04, UC-03, BR-04, BR-05, BR-19, SCR-11, PA-06
+      responses:
+        "200":
+          description: 목록
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Category"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+    post:
+      tags: [categories]
+      operationId: createCategory
+      summary: 카테고리 추가
+      description: |
+        이름은 앞뒤 공백 제거 후 1~20자. 같은 사용자 안에서 대소문자 무시 중복 금지('기본' 포함). 첫 글자가 같은 이름은 허용.
+        권한: 인증된 사용자 본인.
+        관련: FR-04, UC-03, BR-04, BR-07, BR-47, SC-03
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryWriteRequest"
+            example:
+              name: 업무
+      responses:
+        "201":
+          description: 생성됨
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "409":
+          $ref: "#/components/responses/CategoryNameDuplicate"
+
+  /api/v1/categories/{categoryId}:
+    parameters:
+      - $ref: "#/components/parameters/CategoryId"
+    patch:
+      tags: [categories]
+      operationId: renameCategory
+      summary: 카테고리 이름 변경
+      description: |
+        '기본' 카테고리는 바꿀 수 없다. 이름 규칙은 추가와 같다. 남의 카테고리는 404.
+        권한: 카테고리 소유자.
+        관련: FR-04, UC-03, BR-04, BR-05, BR-07, BR-47, SC-03 E1~E3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryWriteRequest"
+      responses:
+        "200":
+          description: 변경됨
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/CategoryNotFound"
+        "409":
+          description: 이름 중복(`CATEGORY_NAME_DUPLICATE`) 또는 '기본' 카테고리(`DEFAULT_CATEGORY_IMMUTABLE`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                duplicate:
+                  value:
+                    error: { code: CATEGORY_NAME_DUPLICATE, message: 이미 있는 카테고리 이름입니다., details: [] }
+                default:
+                  value:
+                    error: { code: DEFAULT_CATEGORY_IMMUTABLE, message: 기본 카테고리는 이름을 바꾸거나 삭제할 수 없습니다., details: [] }
+    delete:
+      tags: [categories]
+      operationId: deleteCategory
+      summary: 카테고리 삭제(일정 이동·공유 정리·자동 중지)
+      description: |
+        한 트랜잭션으로 처리한다(전부 반영 또는 전무): (1) 이 카테고리의 일정을 '기본'으로 이동 (2) 카테고리 삭제, 모든 승인 공유의 공유 카테고리에서 제외
+        (3) 공유 카테고리가 0개가 된 승인 공유를 STOPPED로 바꾸고 `endedAt` 기록. '기본'은 삭제할 수 없다.
+        권한: 카테고리 소유자.
+        관련: FR-05, UC-03, BR-05, BR-37, BR-38, BR-48, NFR-06, SC-04
+      responses:
+        "204":
+          description: 삭제됨
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/CategoryNotFound"
+        "409":
+          $ref: "#/components/responses/DefaultCategoryImmutable"
+
+  /api/v1/categories/{categoryId}/deletion-impact:
+    parameters:
+      - $ref: "#/components/parameters/CategoryId"
+    get:
+      tags: [categories]
+      operationId: getCategoryDeletionImpact
+      summary: 카테고리 삭제 영향 미리보기
+      description: |
+        삭제 확인창(D-04)에 보일 영향을 조회한다. 변경은 없다 [가정 APQ-10].
+        '기본' 카테고리는 삭제할 수 없으므로 409.
+        권한: 카테고리 소유자.
+        관련: FR-05, BR-37, BR-38, F-04, W-10, PA-06, SCR-11 D-04
+      responses:
+        "200":
+          description: 영향
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CategoryDeletionImpact"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/CategoryNotFound"
+        "409":
+          $ref: "#/components/responses/DefaultCategoryImmutable"
+
+  # ---------------------------------------------------------------------------
+  # schedules
+  # ---------------------------------------------------------------------------
+  /api/v1/schedules:
+    get:
+      tags: [schedules]
+      operationId: listSchedules
+      summary: 일정 목록(내 일정 + 공유된 일정, 필터·정렬·페이징)
+      description: |
+        볼 수 있는 일정(내 일정 + 승인 상태 공유의 공유 카테고리 일정)만 반환한다. 반복 일정은 1건으로 반환한다.
+        필터 조합: 서로 다른 필터는 AND, 같은 필터 안의 선택은 OR(BR-33). 카테고리 필터는 내 일정에만 적용하고, 공유된 일정은 소유자 필터로만 거른다(BR-32).
+        기간 필터는 날짜 단위 겹침, 양끝 포함(BR-28). 반복 일정은 한 회차라도 겹치면 포함.
+        정렬: 기본 시작일시 오름차순, 반복 일정은 첫 회차 기준, 동률은 종료일시 → 제목 순(BR-29).
+        진행 상태는 서버가 요청 시점으로 계산해 필터·응답에 쓴다.
+        권한: 인증된 사용자. 공유된 일정은 `isReadOnly: true`.
+        관련: FR-09, FR-11, FR-12, FR-13, FR-23, UC-07, BR-03, BR-11, BR-14, BR-24, BR-28~33, BR-35, BR-43, SC-10, SC-17
+      parameters:
+        - $ref: "#/components/parameters/OwnerIds"
+        - $ref: "#/components/parameters/CategoryIds"
+        - name: progressStatuses
+          in: query
+          description: 진행 상태 필터(여러 개 OR). 생략하면 적용하지 않는다(BR-33).
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            uniqueItems: true
+            items:
+              $ref: "#/components/schemas/ProgressStatus"
+        - name: rangeStart
+          in: query
+          description: 기간 필터 시작일(포함). `rangeEnd`와 함께 지정한다 [가정 APQ-15].
+          required: false
+          schema:
+            $ref: "#/components/schemas/LocalDate"
+        - name: rangeEnd
+          in: query
+          description: 기간 필터 종료일(포함). `rangeStart`와 함께 지정한다.
+          required: false
+          schema:
+            $ref: "#/components/schemas/LocalDate"
+        - name: sort
+          in: query
+          description: 정렬 기준. `start` = 시작일시, `end` = 종료일시(BR-29).
+          required: false
+          schema:
+            type: string
+            enum: [start, end]
+            default: start
+        - name: direction
+          in: query
+          description: 정렬 방향
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: 목록
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchedulePage"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+    post:
+      tags: [schedules]
+      operationId: createSchedule
+      summary: 일정 등록(단건·반복)
+      description: |
+        `categoryId`를 생략하거나 `null`로 보내면 '기본' 카테고리에 넣는다. 기간 겹침·지난 일정은 허용한다(BR-45).
+        반복(`recurrence`)은 P1(FR-10). 반복 일정도 1건으로 저장한다.
+        멱등하지 않다. 재시도하면 중복 생성될 수 있다 [가정 APQ-23].
+        권한: 인증된 사용자(소유자가 됨).
+        관련: FR-06, FR-10, UC-04, BR-06, BR-08~10, BR-13, BR-16, BR-44~47, SC-05, SC-08
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleCreateRequest"
+            examples:
+              timed:
+                summary: 시간 일정
+                value:
+                  title: 주간 보고
+                  categoryId: 12
+                  startDate: "2026-12-08"
+                  startTime: "09:00"
+                  endDate: "2026-12-08"
+                  endTime: "18:00"
+              allDayWeekly:
+                summary: 종일 매주 반복(P1)
+                value:
+                  title: 병원 예약
+                  startDate: "2026-12-09"
+                  startTime: null
+                  endDate: "2026-12-09"
+                  endTime: null
+                  recurrence: { frequency: WEEKLY, until: "2026-12-30" }
+      responses:
+        "201":
+          description: 생성됨
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Schedule"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/CategoryNotFound"
+
+  /api/v1/schedules/{scheduleId}:
+    parameters:
+      - $ref: "#/components/parameters/ScheduleId"
+    get:
+      tags: [schedules]
+      operationId: getSchedule
+      summary: 일정 상세
+      description: |
+        내 일정이거나 지금 볼 수 있는 공유된 일정이면 반환하고, 아니면 404(공유가 끝났거나 삭제된 일정 포함, W-10).
+        반복 일정은 시리즈 1건(기간은 첫 회차 기준).
+        권한: 소유자, 또는 승인 상태 공유의 공유 카테고리에 속한 일정의 요청자(읽기 전용).
+        관련: FR-07, FR-09, FR-23, UC-05, UC-07, BR-03, BR-43, SC-06, SC-17
+      responses:
+        "200":
+          description: 일정
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Schedule"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/ScheduleNotFound"
+    patch:
+      tags: [schedules]
+      operationId: updateSchedule
+      summary: 일정 수정·완료 표시(반복 일정은 시리즈 전체)
+      description: |
+        보낸 필드만 바꾸고, 바뀐 뒤의 일정 전체를 다시 검증한다 [가정 APQ-17]. 예: 시간 한쪽만 `null`로 바꾸면 `TIME_PAIR_REQUIRED`.
+        `completed`만 보내면 완료 표시·해제(언제든 되돌릴 수 있음, BR-12). 반복 일정의 완료는 시리즈 전체에 1개(BR-34).
+        반복 일정의 수정은 항상 전체에 적용된다(BR-15). `recurrence: null`이면 첫 회차 기간의 단건 일정이 되고, 단건에 반복을 추가할 수도 있다 [가정 F-07].
+        공유된 일정이나 남의 일정은 404(BR-02).
+        권한: 일정 소유자.
+        관련: FR-07, FR-08, FR-10, UC-05, UC-06, BR-02, BR-08~10, BR-12, BR-15, BR-34, BR-44~47, SC-06, SC-07, SC-09
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleUpdateRequest"
+            examples:
+              complete:
+                summary: 완료 표시
+                value: { completed: true }
+              rename:
+                summary: 제목 변경
+                value: { title: 주간 보고(수정) }
+      responses:
+        "200":
+          description: 수정된 일정(진행 상태 다시 계산)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Schedule"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          description: 일정(`SCHEDULE_NOT_FOUND`) 또는 본문의 카테고리(`CATEGORY_NOT_FOUND`)를 찾을 수 없음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags: [schedules]
+      operationId: deleteSchedule
+      summary: 일정 삭제(반복 일정은 시리즈 전체)
+      description: |
+        물리 삭제. 반복 일정은 모든 회차가 삭제된다(BR-15). 공유된 일정이나 남의 일정은 404.
+        권한: 일정 소유자.
+        관련: FR-07, FR-10, UC-05, BR-02, BR-15, SC-06, SC-09
+      responses:
+        "204":
+          description: 삭제됨
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/ScheduleNotFound"
+
+  /api/v1/schedules/{scheduleId}/move:
+    parameters:
+      - $ref: "#/components/parameters/ScheduleId"
+    post:
+      tags: [schedules]
+      operationId: moveSchedule
+      summary: 드래그 앤 드롭 기간 이동(P2)
+      description: |
+        `occurrenceStartDate` 회차를 `targetStartDate`(+ `targetStartTime`)로 옮긴 차이만큼 일정을 이동한다. 기간 길이는 유지한다(BR-36).
+        - 월 뷰: `targetStartTime` 생략 → 날짜만 바꾸고 시간 유지.
+        - 주/일 뷰: `targetStartTime` 지정 → 놓은 날짜·시작시간으로 이동.
+        - 종일 일정에 `targetStartTime`을 보내면 `ALL_DAY_CONVERSION_NOT_ALLOWED`(F-10). 시간 일정을 종일로 바꾸는 이동은 표현할 수 없다.
+        - 반복 일정은 시리즈 기준 기간과 반복 종료일을 같은 차이만큼 옮긴다(BR-18, F-03). 확인창(D-08)은 클라이언트 몫이다.
+        - 단건 일정의 `occurrenceStartDate`는 그 일정의 `startDate`여야 한다.
+        이동 결과도 BR-46을 따른다. 겹침은 허용(BR-45). 공유된 일정은 404(BR-17).
+        권한: 일정 소유자.
+        관련: FR-16, UC-09, BR-02, BR-17, BR-18, BR-36, BR-45, BR-46, SC-13 [가정 APQ-18]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleMoveRequest"
+            examples:
+              monthView:
+                summary: 월 뷰(12-08~12-10 10:00~11:00 → 12-15 칸)
+                value: { occurrenceStartDate: "2026-12-08", targetStartDate: "2026-12-15" }
+              weekView:
+                summary: 주 뷰(12-08 10:00~11:30 → 12-09 14:00 칸)
+                value: { occurrenceStartDate: "2026-12-08", targetStartDate: "2026-12-09", targetStartTime: "14:00" }
+      responses:
+        "200":
+          description: 이동된 일정
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Schedule"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/ScheduleNotFound"
+
+  /api/v1/occurrences:
+    get:
+      tags: [schedules]
+      operationId: listOccurrences
+      summary: 캘린더 기간 조회(회차 전개)
+      description: |
+        `rangeStart`~`rangeEnd`(양끝 포함, 최대 62일 [가정 APQ-16])와 날짜 단위로 겹치는 회차를 반환한다.
+        반복 일정은 서버가 기간 안의 회차로 전개하고(BR-14, BR-16, BR-44), 단건 일정은 회차 1개다. 월·주·일 뷰 모두 이 엔드포인트를 쓴다.
+        소유자·카테고리 필터는 목록과 같은 규칙(BR-31~33). 진행 상태는 시리즈 기준(BR-35)이다.
+        정렬: 회차 시작일시 오름차순 [가정 APQ-24]. 페이징하지 않는다.
+        권한: 인증된 사용자. 공유된 일정은 `schedule.isReadOnly: true`.
+        관련: FR-14, FR-15, FR-23, UC-08, BR-03, BR-14, BR-16, BR-19, BR-24, BR-31~33, BR-35, BR-43, SC-11, SC-12, SC-17
+      parameters:
+        - name: rangeStart
+          in: query
+          required: true
+          description: 보이는 기간 시작일(포함)
+          schema:
+            $ref: "#/components/schemas/LocalDate"
+        - name: rangeEnd
+          in: query
+          required: true
+          description: 보이는 기간 종료일(포함)
+          schema:
+            $ref: "#/components/schemas/LocalDate"
+        - $ref: "#/components/parameters/OwnerIds"
+        - $ref: "#/components/parameters/CategoryIds"
+      responses:
+        "200":
+          description: 회차 목록
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Occurrence"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+
+  # ---------------------------------------------------------------------------
+  # share-requests
+  # ---------------------------------------------------------------------------
+  /api/v1/share-requests:
+    get:
+      tags: [share-requests]
+      operationId: listShareRequests
+      summary: 보낸·받은 공유 요청 목록(공유 관리 포함)
+      description: |
+        `role=requester`: 내가 보낸 요청(SCR-14), `role=owner`: 내가 받은 요청(SCR-13).
+        공유 관리(SCR-15)는 `status=APPROVED`로 두 역할을 각각 조회한다. 소유자 필터 후보(BR-31)는 `role=requester&status=APPROVED`.
+        받은 요청 대기 건수(W-08)는 `role=owner&status=REQUESTED`의 항목 수로 계산한다.
+        정렬: 받은 요청은 REQUESTED 먼저 + `requestedAt` 내림차순, 보낸 요청은 `requestedAt` 내림차순 [가정 APQ-24]. 페이징하지 않는다.
+        권한: 인증된 사용자. 자기가 당사자인 요청만.
+        관련: FR-20, UC-14, BR-31, BR-48, SC-14~16, SC-19, W-01, W-08
+      parameters:
+        - name: role
+          in: query
+          required: true
+          description: 조회 기준 역할. `requester` = 요청자(A), `owner` = 소유자(B).
+          schema:
+            type: string
+            enum: [requester, owner]
+        - name: status
+          in: query
+          required: false
+          description: 상태 필터(여러 개 OR). 생략하면 모든 상태.
+          style: form
+          explode: true
+          schema:
+            type: array
+            uniqueItems: true
+            items:
+              $ref: "#/components/schemas/ShareRequestStatus"
+      responses:
+        "200":
+          description: 목록
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ShareRequest"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+    post:
+      tags: [share-requests]
+      operationId: createShareRequest
+      summary: 공유 요청 보내기
+      description: |
+        소유자(B)의 로그인 이메일을 정확히 입력해 요청한다(검색 없음, BR-41). 요청 사유는 1~200자, 공백만 금지(BR-20).
+        자기 자신 금지(BR-21). 같은 쌍에 REQUESTED·APPROVED 요청이 있으면 409(BR-22, 동시 요청도 1건만 생성).
+        끝난 요청 뒤에는 대기 없이 새 요청 가능(BR-27). 반대 방향(B→A)은 별개(BR-25).
+        권한: 인증된 사용자(요청자가 됨).
+        관련: FR-17, UC-10, BR-20~22, BR-25, BR-27, BR-41, PQ-08, NFR-06, SC-14
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShareRequestCreateRequest"
+            example:
+              ownerEmail: lee@example.com
+              reason: 프로젝트 일정을 확인하려고 합니다.
+      responses:
+        "201":
+          description: REQUESTED 상태로 생성됨
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareRequest"
+        "400":
+          description: 입력 오류(`VALIDATION_FAILED`) 또는 자기 자신(`SHARE_REQUEST_SELF`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                self:
+                  value:
+                    error: { code: SHARE_REQUEST_SELF, message: 자기 자신에게는 요청할 수 없습니다., details: [] }
+                reasonTooLong:
+                  value:
+                    error:
+                      code: VALIDATION_FAILED
+                      message: 입력값을 확인해 주세요.
+                      details: [ { field: reason, reason: TOO_LONG } ]
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          description: 가입되지 않은 이메일 (`USER_NOT_FOUND`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: { code: USER_NOT_FOUND, message: 해당 사용자를 찾을 수 없습니다., details: [] }
+        "409":
+          description: 진행 중인 요청 중복 (`SHARE_REQUEST_DUPLICATE`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: { code: SHARE_REQUEST_DUPLICATE, message: 이미 요청했거나 공유 중인 사용자입니다., details: [] }
+
+  /api/v1/share-requests/{shareRequestId}/approve:
+    parameters:
+      - $ref: "#/components/parameters/ShareRequestId"
+    post:
+      tags: [share-requests]
+      operationId: approveShareRequest
+      summary: 공유 요청 승인(REQUESTED → APPROVED)
+      description: |
+        소유자(B)가 자기 카테고리를 1개 이상 골라 승인한다(BR-23). 상태 변경과 공유 카테고리 저장은 한 트랜잭션이다.
+        남의 카테고리 ID가 섞이면 404 `CATEGORY_NOT_FOUND` [가정 APQ-19]. A의 취소와 경합해 지면 409.
+        멱등하지 않다(두 번째 호출은 409).
+        권한: 요청의 소유자(B). 요청자(A)·제3자는 404.
+        관련: FR-19, UC-11, BR-23, BR-25, BR-39, NFR-03 (5), AQ-03, SC-16, 6-arch 3.3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedCategoriesRequest"
+            example:
+              sharedCategoryIds: [12]
+      responses:
+        "200":
+          description: 승인됨
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareRequest"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          description: 요청(`SHARE_REQUEST_NOT_FOUND`) 또는 카테고리(`CATEGORY_NOT_FOUND`)를 찾을 수 없음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ShareRequestAlreadyProcessed"
+
+  /api/v1/share-requests/{shareRequestId}/reject:
+    parameters:
+      - $ref: "#/components/parameters/ShareRequestId"
+    post:
+      tags: [share-requests]
+      operationId: rejectShareRequest
+      summary: 공유 요청 거절(REQUESTED → REJECTED)
+      description: |
+        `decidedAt`을 기록한다. 거절된 요청은 다시 열 수 없다(BR-27). 요청 본문 없음. 멱등하지 않다.
+        권한: 요청의 소유자(B). 요청자(A)·제3자는 404.
+        관련: FR-19, UC-11, BR-27, BR-39, AQ-03, SC-16 A1
+      responses:
+        "200":
+          description: 거절됨
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/ShareRequestNotFound"
+        "409":
+          $ref: "#/components/responses/ShareRequestAlreadyProcessed"
+
+  /api/v1/share-requests/{shareRequestId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/ShareRequestId"
+    post:
+      tags: [share-requests]
+      operationId: cancelShareRequest
+      summary: 공유 요청 취소(REQUESTED → CANCELLED)
+      description: |
+        B가 처리하기 전에만 취소할 수 있다. 승인된 요청은 409(구독 해지를 써야 함, BR-42). `decidedAt`을 기록한다.
+        요청 본문 없음. 멱등하지 않다.
+        권한: 요청자(A). 소유자(B)·제3자는 404.
+        관련: FR-18, UC-15, BR-27, BR-42, AQ-03, SC-15
+      responses:
+        "200":
+          description: 취소됨
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/ShareRequestNotFound"
+        "409":
+          $ref: "#/components/responses/ShareRequestAlreadyProcessed"
+
+  /api/v1/share-requests/{shareRequestId}/stop:
+    parameters:
+      - $ref: "#/components/parameters/ShareRequestId"
+    post:
+      tags: [share-requests]
+      operationId: stopShareRequest
+      summary: 공유 중지(APPROVED → STOPPED)
+      description: |
+        `endedAt`을 기록하고 `decidedAt`(승인 시각)은 유지한다(BR-48). A의 다음 조회부터 B의 일정이 보이지 않는다(BR-26).
+        요청 본문 없음. 멱등하지 않다.
+        권한: 요청의 소유자(B). 요청자(A)·제3자는 404.
+        관련: FR-21, UC-12, BR-26, BR-27, BR-48, AQ-03, SC-19
+      responses:
+        "200":
+          description: 중지됨
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/ShareRequestNotFound"
+        "409":
+          $ref: "#/components/responses/ShareRequestAlreadyProcessed"
+
+  /api/v1/share-requests/{shareRequestId}/unsubscribe:
+    parameters:
+      - $ref: "#/components/parameters/ShareRequestId"
+    post:
+      tags: [share-requests]
+      operationId: unsubscribeShareRequest
+      summary: 구독 해지(APPROVED → UNSUBSCRIBED)
+      description: |
+        `endedAt`을 기록하고 `decidedAt`(승인 시각)은 유지한다(BR-48). 다음 조회부터 B의 일정이 보이지 않는다(BR-26).
+        요청 본문 없음. 멱등하지 않다.
+        권한: 요청자(A). 소유자(B)·제3자는 404.
+        관련: FR-21, UC-13, BR-26, BR-27, BR-48, AQ-03, SC-19 A1
+      responses:
+        "200":
+          description: 해지됨
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/ShareRequestNotFound"
+        "409":
+          $ref: "#/components/responses/ShareRequestAlreadyProcessed"
+
+  /api/v1/share-requests/{shareRequestId}/shared-categories:
+    parameters:
+      - $ref: "#/components/parameters/ShareRequestId"
+    put:
+      tags: [share-requests]
+      operationId: replaceSharedCategories
+      summary: 공유 카테고리 변경(P2, APPROVED 유지)
+      description: |
+        승인 상태인 공유의 공유 카테고리 집합을 통째로 바꾼다. 1개 이상이어야 하며 모두 빼려면 공유 중지를 쓴다(BR-40).
+        다음 조회부터 반영(BR-24). 같은 본문으로 반복해도 결과가 같다(멱등). APPROVED가 아니면 409.
+        권한: 요청의 소유자(B). 요청자(A)·제3자는 404 [가정 APQ-02].
+        관련: FR-22, UC-16, BR-23, BR-24, BR-40, SC-18
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedCategoriesRequest"
+            example:
+              sharedCategoryIds: [12, 15]
+      responses:
+        "200":
+          description: 변경됨
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareRequest"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          description: 요청(`SHARE_REQUEST_NOT_FOUND`) 또는 카테고리(`CATEGORY_NOT_FOUND`)를 찾을 수 없음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ShareRequestAlreadyProcessed"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT(HS256) 액세스 토큰, 유효 15분. 클레임은 `sub`(사용자 ID), `iat`, `exp`만 담는다. 권한 정보는 넣지 않는다(PRD 5.1, S-03).
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+      description: |
+        웹 리프레시 토큰 쿠키(`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`, 7일). JS에서 읽을 수 없다.
+        `/auth/refresh`, `/auth/logout`에서만 쓰며 `Origin` 검사가 함께 적용된다(PRD 5.1, S-05, S-06). 쿠키 이름은 [가정 APQ-06].
+
+  headers:
+    SetRefreshCookie:
+      description: |
+        `clientType`이 WEB일 때만 보낸다. 예: `refresh_token=<값>; Max-Age=604800; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict`
+      schema:
+        type: string
+    ClearRefreshCookie:
+      description: "쿠키 삭제. 예: `refresh_token=; Max-Age=0; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict`"
+      schema:
+        type: string
+    Location:
+      description: 생성된 리소스 경로(예 `/api/v1/schedules/101`)
+      schema:
+        type: string
+
+  parameters:
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+    ScheduleId:
+      name: scheduleId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+    ShareRequestId:
+      name: shareRequestId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+    OwnerIds:
+      name: ownerIds
+      in: query
+      required: false
+      description: |
+        소유자 필터(여러 개 OR, BR-31). 내 일정은 내 사용자 ID, 공유된 일정은 승인 상태 공유의 소유자 ID.
+        생략하면 볼 수 있는 모든 소유자. 볼 수 없는 ID는 결과에서 빠질 뿐 오류가 아니다 [가정 APQ-15].
+      style: form
+      explode: true
+      schema:
+        type: array
+        uniqueItems: true
+        items:
+          $ref: "#/components/schemas/Id"
+    CategoryIds:
+      name: categoryIds
+      in: query
+      required: false
+      description: |
+        카테고리 필터(여러 개 OR). 내 카테고리 ID만 의미가 있고 내 일정에만 적용한다(BR-32). 생략하면 모든 내 카테고리 [가정 APQ-15].
+      style: form
+      explode: true
+      schema:
+        type: array
+        uniqueItems: true
+        items:
+          $ref: "#/components/schemas/Id"
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: 한 번에 받을 건수 [가정 APQ-14]
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Offset:
+      name: offset
+      in: query
+      required: false
+      description: 건너뛸 건수 [가정 APQ-14]
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+
+  responses:
+    ValidationFailed:
+      description: 입력 검증 실패 (`VALIDATION_FAILED`). 사유는 `details[].reason`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            periodOrder:
+              summary: BR-08 종료일시가 시작일시보다 빠름
+              value:
+                error:
+                  code: VALIDATION_FAILED
+                  message: 입력값을 확인해 주세요.
+                  details: [ { field: endDate, reason: PERIOD_END_BEFORE_START } ]
+            timePair:
+              summary: BR-09 시간 한쪽만 입력
+              value:
+                error:
+                  code: VALIDATION_FAILED
+                  message: 입력값을 확인해 주세요.
+                  details: [ { field: endTime, reason: TIME_PAIR_REQUIRED } ]
+            recurrenceTooLong:
+              summary: BR-46 매주 반복에 8일 기간
+              value:
+                error:
+                  code: VALIDATION_FAILED
+                  message: 입력값을 확인해 주세요.
+                  details: [ { field: recurrence.frequency, reason: RECURRENCE_PERIOD_EXCEEDS_FREQUENCY } ]
+            noSharedCategory:
+              summary: BR-23 카테고리 0개 승인
+              value:
+                error:
+                  code: VALIDATION_FAILED
+                  message: 입력값을 확인해 주세요.
+                  details: [ { field: sharedCategoryIds, reason: SHARED_CATEGORY_REQUIRED } ]
+            unknownField:
+              summary: S-08 정의되지 않은 필드
+              value:
+                error:
+                  code: VALIDATION_FAILED
+                  message: 입력값을 확인해 주세요.
+                  details: [ { field: status, reason: UNKNOWN_FIELD } ]
+    Unauthenticated:
+      description: 액세스 토큰 없음·무효·만료 (`UNAUTHENTICATED`)
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            example: Bearer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: { code: UNAUTHENTICATED, message: 로그인이 필요합니다., details: [] }
+    OriginNotAllowed:
+      description: 허용되지 않은 `Origin` (`ORIGIN_NOT_ALLOWED`)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: { code: ORIGIN_NOT_ALLOWED, message: 허용되지 않은 출처입니다., details: [] }
+    CategoryNotFound:
+      description: 없거나 남의 카테고리 (`CATEGORY_NOT_FOUND`)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: { code: CATEGORY_NOT_FOUND, message: 카테고리를 찾을 수 없습니다., details: [] }
+    ScheduleNotFound:
+      description: 없거나 볼 수 없는(또는 변경 권한이 없는) 일정 (`SCHEDULE_NOT_FOUND`)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: { code: SCHEDULE_NOT_FOUND, message: 일정을 찾을 수 없습니다., details: [] }
+    ShareRequestNotFound:
+      description: 없거나 당사자가 아닌 요청, 또는 그 동작의 주체가 아님 (`SHARE_REQUEST_NOT_FOUND`)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: { code: SHARE_REQUEST_NOT_FOUND, message: 공유 요청을 찾을 수 없습니다., details: [] }
+    CategoryNameDuplicate:
+      description: 카테고리 이름 중복 (`CATEGORY_NAME_DUPLICATE`)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: { code: CATEGORY_NAME_DUPLICATE, message: 이미 있는 카테고리 이름입니다., details: [] }
+    DefaultCategoryImmutable:
+      description: "'기본' 카테고리는 이름 변경·삭제 불가 (`DEFAULT_CATEGORY_IMMUTABLE`)"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: { code: DEFAULT_CATEGORY_IMMUTABLE, message: 기본 카테고리는 이름을 바꾸거나 삭제할 수 없습니다., details: [] }
+    ShareRequestAlreadyProcessed:
+      description: |
+        현재 상태에서 허용되지 않는 전이이거나 동시 전이에서 먼저 처리된 요청이 있음 (`SHARE_REQUEST_ALREADY_PROCESSED`).
+        클라이언트는 목록을 새로 고친다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: { code: SHARE_REQUEST_ALREADY_PROCESSED, message: 이미 처리되었거나 취소된 요청입니다., details: [] }
+
+  schemas:
+    # ---- 기본 타입 ----
+    Id:
+      type: integer
+      format: int64
+      minimum: 1
+      description: 식별자 [가정 APQ-20]
+      example: 42
+    LocalDate:
+      type: string
+      format: date
+      pattern: '^\d{4}-\d{2}-\d{2}$'
+      description: KST 로컬 날짜 `YYYY-MM-DD` (N-04)
+      example: "2026-12-08"
+    LocalTime:
+      type: string
+      pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+      description: KST 로컬 시간 `HH:mm`, 24시간제 (N-04)
+      example: "09:00"
+    KstDateTime:
+      type: string
+      format: date-time
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?\+09:00$'
+      description: "`+09:00` 오프셋 ISO 8601 시각 (N-04)"
+      example: "2026-12-08T10:12:00+09:00"
+    Email:
+      type: string
+      format: email
+      description: 서버가 앞뒤 공백 제거 + 소문자로 정규화한다 [가정 APQ-22]
+      example: kim@example.com
+    ClientType:
+      type: string
+      enum: [WEB, MOBILE]
+      default: WEB
+      description: 클라이언트 종류. 리프레시 토큰 전달 방식과 만료(WEB 7일, MOBILE 30일)를 정한다 [가정 APQ-06]
+    ProgressStatus:
+      type: string
+      enum: [NOT_STARTED, IN_PROGRESS, OVERDUE, DONE]
+      description: |
+        진행 상태(파생, 저장하지 않음, BR-11). 판정 순서(도메인 5.1): completed → DONE, 현재 < 시작일시 → NOT_STARTED,
+        시작일시 ≤ 현재 < 종료일시 → IN_PROGRESS, 현재 ≥ 종료일시 → OVERDUE(기한 초과 미완료). 종일 일정의 종료일시는 종료일 다음 날 00:00.
+        반복 일정은 시리즈 전체 기준이며 반복 종료일이 없으면 OVERDUE가 되지 않는다(BR-35). 값 이름은 [가정 APQ-13].
+    RecurrenceFrequency:
+      type: string
+      enum: [YEARLY, MONTHLY, WEEKLY, DAILY]
+      description: 반복 주기(BR-13, REQ-21)
+    ShareRequestStatus:
+      type: string
+      enum: [REQUESTED, APPROVED, REJECTED, CANCELLED, STOPPED, UNSUBSCRIBED]
+      description: 공유 요청 상태(도메인 5.2, N-01)
+
+    # ---- 공통 ----
+    HealthStatus:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, details]
+          properties:
+            code:
+              type: string
+              pattern: '^[A-Z][A-Z0-9_]*$'
+              description: 오류 코드(N-05). 목록은 info.description 2장. 모르는 코드는 HTTP 상태 기준으로 처리한다.
+              enum:
+                - VALIDATION_FAILED
+                - SHARE_REQUEST_SELF
+                - UNAUTHENTICATED
+                - INVALID_CREDENTIALS
+                - REFRESH_TOKEN_INVALID
+                - ORIGIN_NOT_ALLOWED
+                - RESOURCE_NOT_FOUND
+                - SCHEDULE_NOT_FOUND
+                - CATEGORY_NOT_FOUND
+                - SHARE_REQUEST_NOT_FOUND
+                - USER_NOT_FOUND
+                - EMAIL_ALREADY_EXISTS
+                - CATEGORY_NAME_DUPLICATE
+                - DEFAULT_CATEGORY_IMMUTABLE
+                - SHARE_REQUEST_DUPLICATE
+                - SHARE_REQUEST_ALREADY_PROCESSED
+                - LOGIN_LOCKED
+                - INTERNAL_ERROR
+                - SERVICE_UNAVAILABLE
+            message:
+              type: string
+              description: 사람이 읽는 안내 문구(한국어). 분기에는 쓰지 않는다.
+            details:
+              type: array
+              description: 상세. 없으면 빈 배열.
+              items:
+                $ref: "#/components/schemas/ErrorDetail"
+    ErrorDetail:
+      type: object
+      additionalProperties: true
+      required: [reason]
+      description: 오류 상세. 코드에 따라 추가 속성이 붙는다(예 `LOGIN_LOCKED`의 `lockedUntil`).
+      properties:
+        field:
+          type: string
+          description: 문제가 된 본문 필드·쿼리 파라미터 경로(예 `recurrence.until`, `rangeStart`)
+        reason:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]*$'
+          description: 상세 사유 코드. 목록은 info.description 2장.
+          example: TOO_LONG
+        lockedUntil:
+          $ref: "#/components/schemas/KstDateTime"
+    PageInfo:
+      type: object
+      additionalProperties: false
+      required: [limit, offset, totalCount]
+      properties:
+        limit:
+          type: integer
+        offset:
+          type: integer
+        totalCount:
+          type: integer
+          description: 필터를 적용한 전체 건수(SCR-04 '총 n건')
+    UserSummary:
+      type: object
+      additionalProperties: false
+      required: [id, email, displayName]
+      description: 사용자 요약. 이메일은 동명이인 구분용(F-12). 비밀번호·로그인 기록은 내보내지 않는다.
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        email:
+          $ref: "#/components/schemas/Email"
+        displayName:
+          type: string
+          example: 김철수
+
+    # ---- auth ----
+    SignUpRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password, displayName]
+      properties:
+        email:
+          $ref: "#/components/schemas/Email"
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 64
+          description: 8~64자, 문자 종류 조합 강제 없음(PQ-05). 계산 단위는 [가정 APQ-21]
+        displayName:
+          type: string
+          minLength: 1
+          x-maxGraphemes: 30
+          description: 표시 이름. 앞뒤 공백 제거 후 1~30자(BR-47). 중복 허용.
+        clientType:
+          $ref: "#/components/schemas/ClientType"
+    LogInRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          $ref: "#/components/schemas/Email"
+        password:
+          type: string
+          format: password
+        clientType:
+          $ref: "#/components/schemas/ClientType"
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      description: MOBILE 전용. WEB은 본문 없이 쿠키를 쓴다.
+      properties:
+        refreshToken:
+          type: string
+          description: 불투명 리프레시 토큰(256비트)
+    AuthResult:
+      type: object
+      additionalProperties: false
+      required: [accessToken, tokenType, expiresIn, user]
+      properties:
+        accessToken:
+          type: string
+          description: JWT 액세스 토큰. 웹은 메모리에만 보관한다(PRD 5.1).
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresIn:
+          type: integer
+          description: 액세스 토큰 유효 초
+          example: 900
+        refreshToken:
+          type: string
+          description: MOBILE일 때만 포함. WEB은 쿠키로만 전달하고 이 필드를 넣지 않는다.
+        user:
+          $ref: "#/components/schemas/UserSummary"
+
+    # ---- categories ----
+    Category:
+      type: object
+      additionalProperties: false
+      required: [id, name, isDefault, sharedCount, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        name:
+          type: string
+          example: 업무
+        isDefault:
+          type: boolean
+          description: "'기본' 카테고리 여부. true면 이름 변경·삭제 불가(BR-05)."
+        sharedCount:
+          type: integer
+          minimum: 0
+          description: 이 카테고리를 공유 카테고리로 가진 APPROVED 공유 수(SCR-11 '공유 중 (n명)') [가정 APQ-10]
+        createdAt:
+          $ref: "#/components/schemas/KstDateTime"
+        updatedAt:
+          $ref: "#/components/schemas/KstDateTime"
+    CategoryWriteRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          x-maxGraphemes: 20
+          description: 앞뒤 공백 제거 후 1~20자(BR-47). 대소문자 무시 중복 금지(BR-07).
+    CategoryDeletionImpact:
+      type: object
+      additionalProperties: false
+      required: [categoryId, movedScheduleCount, autoStoppedShareRequests, narrowedShareRequests, newlyExposedShareRequests]
+      properties:
+        categoryId:
+          $ref: "#/components/schemas/Id"
+        movedScheduleCount:
+          type: integer
+          minimum: 0
+          description: "'기본'으로 옮겨질 일정 수(BR-37)"
+        autoStoppedShareRequests:
+          type: array
+          description: 마지막 공유 카테고리여서 자동 중지될 공유(BR-38)
+          items:
+            $ref: "#/components/schemas/ShareImpact"
+        narrowedShareRequests:
+          type: array
+          description: 공유 범위에서 이 카테고리만 빠지는 공유
+          items:
+            $ref: "#/components/schemas/ShareImpact"
+        newlyExposedShareRequests:
+          type: array
+          description: "'기본'을 공유 중이어서 옮겨진 일정이 새로 보이게 될 공유(F-04)"
+          items:
+            $ref: "#/components/schemas/ShareImpact"
+    ShareImpact:
+      type: object
+      additionalProperties: false
+      required: [shareRequestId, requesterId, requester]
+      properties:
+        shareRequestId:
+          $ref: "#/components/schemas/Id"
+        requesterId:
+          $ref: "#/components/schemas/Id"
+        requester:
+          $ref: "#/components/schemas/UserSummary"
+
+    # ---- schedules ----
+    Recurrence:
+      type: object
+      additionalProperties: false
+      required: [frequency, until]
+      description: |
+        반복 규칙(RecurrenceRule, P1). 종료 조건은 무기한(`until: null`) 또는 종료일. 종료일 당일 시작 회차 포함, 첫 회차 시작일보다 빠를 수 없다(BR-44).
+        매월·매년의 기준일이 없는 달은 말일로 대체(BR-16). 일정 기간은 주기 상한을 넘을 수 없다(BR-46). 반복 횟수는 지원하지 않는다.
+      properties:
+        frequency:
+          $ref: "#/components/schemas/RecurrenceFrequency"
+        until:
+          allOf:
+            - $ref: "#/components/schemas/LocalDate"
+          nullable: true
+    Schedule:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - ownerId
+        - owner
+        - isReadOnly
+        - categoryId
+        - categoryName
+        - title
+        - description
+        - startDate
+        - startTime
+        - endDate
+        - endTime
+        - completed
+        - progressStatus
+        - recurrence
+        - createdAt
+        - updatedAt
+      description: |
+        일정(반복 일정도 1건). 기간은 반복 일정이면 첫 회차 기준. 공유된 일정은 모든 필드를 읽기 전용으로 보여 준다(BR-43).
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        ownerId:
+          $ref: "#/components/schemas/Id"
+        owner:
+          $ref: "#/components/schemas/UserSummary"
+        isReadOnly:
+          type: boolean
+          description: 공유된 일정(남의 일정)이면 true. 수정·삭제·완료 표시·드래그 버튼 노출에 쓴다(BR-02, BR-30, L-09).
+        categoryId:
+          allOf:
+            - $ref: "#/components/schemas/Id"
+          nullable: true
+          description: 내 일정의 카테고리. 공유된 일정은 null [가정 APQ-11].
+        categoryName:
+          type: string
+          nullable: true
+          description: 내 일정의 카테고리 이름(첫 글자 아이콘용, BR-19). 공유된 일정은 null [가정 APQ-11].
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+          description: 비어 있으면 null [가정 APQ-17, DQ-07]
+        startDate:
+          $ref: "#/components/schemas/LocalDate"
+        startTime:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          nullable: true
+        endDate:
+          $ref: "#/components/schemas/LocalDate"
+        endTime:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          nullable: true
+        completed:
+          type: boolean
+          description: 완료 표시. 반복 일정은 시리즈 전체에 1개(BR-34).
+        progressStatus:
+          $ref: "#/components/schemas/ProgressStatus"
+        recurrence:
+          allOf:
+            - $ref: "#/components/schemas/Recurrence"
+          nullable: true
+          description: null이면 단건 일정
+        createdAt:
+          $ref: "#/components/schemas/KstDateTime"
+        updatedAt:
+          $ref: "#/components/schemas/KstDateTime"
+    SchedulePage:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Schedule"
+        page:
+          $ref: "#/components/schemas/PageInfo"
+    ScheduleTitle:
+      type: string
+      minLength: 1
+      x-maxGraphemes: 100
+      description: 필수. 앞뒤 공백 제거 후 1~100자(BR-10).
+    ScheduleDescription:
+      type: string
+      nullable: true
+      x-maxGraphemes: 2000
+      description: 선택. 0~2,000자(BR-47). 공백 제거 후 비면 null로 저장.
+    ScheduleCategoryRef:
+      allOf:
+        - $ref: "#/components/schemas/Id"
+      nullable: true
+      description: 내 카테고리 ID. null이면 '기본'(BR-06). 남의 카테고리는 404.
+    NullableLocalTime:
+      allOf:
+        - $ref: "#/components/schemas/LocalTime"
+      nullable: true
+      description: 시작·종료 시간을 모두 null로 두면 종일 일정. 한쪽만 null은 금지(BR-09).
+    NullableRecurrence:
+      allOf:
+        - $ref: "#/components/schemas/Recurrence"
+      nullable: true
+      description: 반복 규칙(P1). null이면 단건.
+    ScheduleCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [title, startDate, endDate]
+      description: 시작일시는 종료일시보다 늦을 수 없다(BR-08, 같으면 허용). 시간은 선택 항목이라 `startTime`·`endTime`을 생략하거나 둘 다 `null`이면 종일 일정이다(BR-09).
+      properties:
+        title:
+          $ref: "#/components/schemas/ScheduleTitle"
+        description:
+          $ref: "#/components/schemas/ScheduleDescription"
+        categoryId:
+          $ref: "#/components/schemas/ScheduleCategoryRef"
+        startDate:
+          $ref: "#/components/schemas/LocalDate"
+        startTime:
+          $ref: "#/components/schemas/NullableLocalTime"
+        endDate:
+          $ref: "#/components/schemas/LocalDate"
+        endTime:
+          $ref: "#/components/schemas/NullableLocalTime"
+        completed:
+          type: boolean
+          default: false
+        recurrence:
+          $ref: "#/components/schemas/NullableRecurrence"
+    ScheduleUpdateRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: 보낸 필드만 바꾼다. 바뀐 뒤 일정 전체를 ScheduleCreateRequest와 같은 규칙으로 검증한다 [가정 APQ-17].
+      properties:
+        title:
+          $ref: "#/components/schemas/ScheduleTitle"
+        description:
+          $ref: "#/components/schemas/ScheduleDescription"
+        categoryId:
+          $ref: "#/components/schemas/ScheduleCategoryRef"
+        startDate:
+          $ref: "#/components/schemas/LocalDate"
+        startTime:
+          $ref: "#/components/schemas/NullableLocalTime"
+        endDate:
+          $ref: "#/components/schemas/LocalDate"
+        endTime:
+          $ref: "#/components/schemas/NullableLocalTime"
+        completed:
+          type: boolean
+        recurrence:
+          $ref: "#/components/schemas/NullableRecurrence"
+    ScheduleMoveRequest:
+      type: object
+      additionalProperties: false
+      required: [occurrenceStartDate, targetStartDate]
+      properties:
+        occurrenceStartDate:
+          allOf:
+            - $ref: "#/components/schemas/LocalDate"
+          description: 끌어 온 회차의 시작일. 단건 일정은 그 일정의 startDate.
+        targetStartDate:
+          allOf:
+            - $ref: "#/components/schemas/LocalDate"
+          description: 놓은 위치의 시작일
+        targetStartTime:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          description: 주/일 뷰에서 놓은 시작시간. 생략하면 시간 유지(월 뷰). 종일 일정에는 보낼 수 없다.
+    Occurrence:
+      type: object
+      additionalProperties: false
+      required: [startDate, startTime, endDate, endTime, schedule]
+      description: 반복 규칙을 캘린더 기간에 전개한 회차(파생, 저장하지 않음). 단건 일정은 회차 1개이고 기간이 일정과 같다.
+      properties:
+        startDate:
+          $ref: "#/components/schemas/LocalDate"
+        startTime:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          nullable: true
+        endDate:
+          $ref: "#/components/schemas/LocalDate"
+        endTime:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          nullable: true
+        schedule:
+          $ref: "#/components/schemas/Schedule"
+
+    # ---- share-requests ----
+    ShareRequest:
+      type: object
+      additionalProperties: false
+      required: [id, requesterId, requester, ownerId, owner, reason, status, sharedCategoryIds, requestedAt, decidedAt, endedAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        requesterId:
+          $ref: "#/components/schemas/Id"
+        requester:
+          $ref: "#/components/schemas/UserSummary"
+        ownerId:
+          $ref: "#/components/schemas/Id"
+        owner:
+          $ref: "#/components/schemas/UserSummary"
+        reason:
+          type: string
+          description: 요청 사유(화면 표기 '메시지')
+        status:
+          $ref: "#/components/schemas/ShareRequestStatus"
+        sharedCategoryIds:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/Id"
+          description: 공유 카테고리 ID. 보는 사람이 소유자(B)이고 상태가 APPROVED일 때만 값, 그 밖은 null [가정 APQ-12].
+        requestedAt:
+          $ref: "#/components/schemas/KstDateTime"
+        decidedAt:
+          allOf:
+            - $ref: "#/components/schemas/KstDateTime"
+          nullable: true
+          description: 승인·거절·취소 시각. REQUESTED면 null(BR-48).
+        endedAt:
+          allOf:
+            - $ref: "#/components/schemas/KstDateTime"
+          nullable: true
+          description: 승인 상태에서 끝난 시각(중지·구독 해지·자동 중지). STOPPED·UNSUBSCRIBED에만 값(BR-48).
+    ShareRequestCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [ownerEmail, reason]
+      properties:
+        ownerEmail:
+          allOf:
+            - $ref: "#/components/schemas/Email"
+          description: 소유자(B)의 로그인 이메일. 정규화 후 정확히 일치해야 한다(BR-41).
+        reason:
+          type: string
+          minLength: 1
+          x-maxGraphemes: 200
+          description: 1~200자, 공백·줄바꿈 포함 화면 글자 단위, 공백만 금지(BR-20).
+    SharedCategoriesRequest:
+      type: object
+      additionalProperties: false
+      required: [sharedCategoryIds]
+      properties:
+        sharedCategoryIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Id"
+          description: 소유자(B) 자신의 카테고리 1개 이상(BR-23, BR-40)
