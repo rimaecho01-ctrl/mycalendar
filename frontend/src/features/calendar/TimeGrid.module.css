@@ -1,0 +1,90 @@
+/* FC 6.1 DOM 클래스 기준. 실제 레이아웃은 브라우저에서 확인한다(jsdom 불가). */
+.wrapper {
+  height: var(--cal-timegrid-height);
+  min-width: 0;
+  font-size: var(--font-sm);
+}
+
+.wrapper :global(.fc) {
+  --fc-border-color: var(--color-border-subtle);
+  --fc-today-bg-color: var(--color-bg-today);
+  --fc-neutral-bg-color: var(--color-bg-subtle);
+  --fc-page-bg-color: var(--color-bg);
+  --fc-event-border-color: transparent;
+  --fc-event-bg-color: transparent;
+  --fc-event-text-color: var(--color-text);
+  --fc-now-indicator-color: var(--color-danger);
+  --fc-small-font-size: var(--font-xs);
+
+  font-family: inherit;
+}
+
+/* FC 는 shrink 열 폭을 (칸 - frame + cushion) 폭으로 재서 <col> 에 쓰므로 cushion 에 폭을 준다. */
+.wrapper :global(.fc-timegrid-axis-cushion),
+.wrapper :global(.fc-timegrid-slot-label-cushion) {
+  box-sizing: border-box;
+  width: calc(var(--time-axis-width) - 1px); /* 칸 테두리 1px 포함해 80px */
+}
+
+/* 종일·머리글 줄 스크롤러는 폭 맞춤용 빈 틈만 남기고 스크롤바는 보이지 않게 한다. */
+.wrapper :global(.fc-scroller-harness:not(.fc-scroller-harness-liquid) .fc-scroller) {
+  scrollbar-color: transparent transparent;
+}
+
+.wrapper :global(.fc-timegrid-slot-label-cushion),
+.wrapper :global(.fc-timegrid-axis-cushion) {
+  font-size: var(--font-sm);
+  color: var(--color-text-secondary);
+  text-align: right;
+}
+
+.wrapper :global(.fc-timegrid-slot) {
+  height: calc(var(--time-hour-height) / 2);
+}
+
+.wrapper :global(.fc-timegrid-slot-minor) {
+  border-top-color: transparent;
+}
+
+.wrapper :global(.fc-col-header-cell-cushion) {
+  padding: var(--space-1);
+  font-size: var(--font-sm);
+  font-weight: 400;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.sunday :global(.fc-col-header-cell-cushion) {
+  color: var(--color-sunday);
+}
+
+.wrapper :global(.fc-daygrid-body-natural .fc-daygrid-day-events),
+.wrapper :global(.fc-timegrid-allday .fc-daygrid-day-frame) {
+  min-height: var(--allday-row-height);
+}
+
+.wrapper :global(.fc-timegrid-event) {
+  min-height: calc(var(--time-hour-height) / 2);
+  border: 0;
+  cursor: pointer;
+}
+
+.wrapper :global(.fc-daygrid-event) {
+  min-height: var(--allday-row-height);
+  cursor: pointer;
+}
+
+.wrapper :global(.fc-timegrid-now-indicator-line) {
+  border-width: 1px 0 0;
+}
+
+.wrapper :global(.fc-timegrid-now-indicator-arrow) {
+  border-width: calc(var(--now-arrow-size) / 2) 0 calc(var(--now-arrow-size) / 2)
+    var(--now-arrow-size);
+  border-top-color: transparent;
+  border-bottom-color: transparent;
+}
+
+.wrapper[data-loading='true'] {
+  opacity: 0.6;
+}

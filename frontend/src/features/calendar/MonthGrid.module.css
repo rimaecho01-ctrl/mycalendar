@@ -1,0 +1,178 @@
+/* FullCalendar 는 .fc 에 변수를 직접 정의하므로 한 단계 더 구체적으로 덮어쓴다(9-style 7장). */
+.wrapper {
+  min-width: 0;
+  font-size: var(--font-sm);
+}
+
+.wrapper :global(.fc) {
+  --fc-border-color: var(--color-border-subtle);
+  --fc-today-bg-color: var(--color-bg-today);
+  --fc-neutral-bg-color: var(--color-bg-subtle);
+  --fc-page-bg-color: var(--color-bg);
+  --fc-event-border-color: transparent;
+  --fc-event-bg-color: transparent;
+  --fc-event-text-color: var(--color-text);
+  --fc-small-font-size: var(--font-xs);
+
+  font-family: inherit;
+}
+
+.wrapper :global(.fc-daygrid-day-frame) {
+  min-height: var(--cal-cell-min-height);
+}
+
+.wrapper :global(.fc-daygrid-day-top) {
+  flex-direction: row;
+}
+
+.wrapper :global(.fc-daygrid-event) {
+  margin-top: 1px;
+  cursor: pointer;
+}
+
+.wrapper :global(.fc-h-event) {
+  border: 0;
+}
+
+.wrapper :global(.fc-daygrid-more-link) {
+  font-size: var(--font-xs);
+  color: var(--color-text-secondary);
+}
+
+.wrapper :global(.fc-col-header-cell-cushion) {
+  padding: var(--space-1);
+  font-size: var(--font-sm);
+  font-weight: 400;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.sunday :global(.fc-col-header-cell-cushion) {
+  color: var(--color-sunday);
+}
+
+.dayNumber {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--day-number-size);
+  height: var(--day-number-size);
+  margin: var(--space-1);
+  border-radius: var(--radius-round);
+  font-size: var(--font-sm);
+  line-height: 1;
+}
+
+.sunday .dayNumber {
+  color: var(--color-sunday);
+}
+
+.wrapper :global(.fc-day-other) .dayNumber {
+  color: var(--color-text-muted);
+}
+
+.wrapper :global(.fc-day-other).sunday .dayNumber {
+  color: var(--color-sunday-muted);
+}
+
+.wrapper :global(.fc-day-today) .dayNumber {
+  background: var(--color-mine);
+  color: var(--color-bg);
+}
+
+.selected {
+  outline: var(--outline-width) solid var(--color-mine);
+  outline-offset: calc(var(--outline-width) * -1);
+}
+
+/* 모바일 날짜 칸: 숫자 + 점(최대 3개) + 4건 이상이면 총 개수 */
+.dayButton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dots {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--dot-size);
+}
+
+.dot {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: var(--radius-round);
+}
+
+.extra {
+  font-size: var(--font-xs);
+  color: var(--color-text-secondary);
+}
+
+/* 불러오는 동안 틀은 유지하고 칸 내용만 스켈레톤 */
+.wrapper[data-loading='true'] :global(.fc-daygrid-day-events)::after {
+  display: block;
+  height: var(--space-4);
+  margin: var(--space-1);
+  border-radius: var(--radius);
+  background: var(--color-bg-subtle);
+  animation: pulse 1.4s ease-in-out infinite;
+  content: '';
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* "+n개" 팝오버. 확인·모달(z-overlay)보다 아래에 둔다. */
+:global(.fc-popover) {
+  z-index: var(--z-nav);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-popover);
+}
+
+:global(.fc-popover-header) {
+  background: var(--color-bg-subtle);
+  font-size: var(--font-sm);
+}
+
+@media (width < 768px) {
+  /* 날짜 칸 버튼이 칸 전체를 채워 클릭 영역이 칸 크기(최소 --control-height)가 되게 한다. */
+  .wrapper :global(.fc-daygrid-day-top) {
+    flex: 1;
+    width: 100%;
+  }
+
+  .wrapper :global(.fc-daygrid-day-number) {
+    display: flex;
+    flex: 1;
+    padding: 0;
+  }
+
+  .dayButton {
+    flex: 1;
+    min-height: var(--control-height);
+  }
+
+  .wrapper :global(.fc-daygrid-day-frame) {
+    min-height: calc(var(--space-6) * 2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrapper[data-loading='true'] :global(.fc-daygrid-day-events)::after {
+    animation: none;
+  }
+}

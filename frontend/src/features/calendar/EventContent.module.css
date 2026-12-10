@@ -1,0 +1,62 @@
+/* 이벤트: 왼쪽 바 + 아이콘/소유자 이름 + 시간 + 제목 */
+.event {
+  --bar: var(--color-mine); /* 소유자별 색은 인라인 스타일이 덮어쓴다 */
+
+  min-width: 0;
+  padding: 0 var(--space-1);
+  border-left: var(--event-bar-width) solid var(--bar);
+  color: var(--color-text);
+  font-size: var(--font-sm);
+  overflow: hidden;
+}
+
+.event[data-mode='prefix'] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.event[data-allday='true'],
+.event[data-mode='range'] {
+  background: color-mix(in srgb, var(--bar) 12%, transparent);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.event[data-mode='prefix'] .line {
+  display: contents;
+}
+
+.owner {
+  flex: none;
+  font-weight: 700;
+}
+
+.time {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.event[data-mode='range'] .time {
+  overflow: hidden;
+  font-size: var(--font-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title[data-completed] {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}

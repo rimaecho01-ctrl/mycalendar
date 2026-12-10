@@ -1,0 +1,108 @@
+.actions {
+  position: relative;
+  flex: none;
+  margin-left: auto;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-icon);
+  cursor: pointer;
+}
+
+.trigger:hover {
+  background: var(--color-bg-subtle);
+}
+
+.panel {
+  display: none;
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: var(--z-nav);
+  flex-direction: column;
+  margin-top: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-popover);
+}
+
+.panel[data-open='true'] {
+  display: flex;
+}
+
+.item {
+  height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-sm);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.item:hover:enabled {
+  background: var(--color-bg-subtle);
+}
+
+.item[data-tone='danger'] {
+  color: var(--color-danger);
+}
+
+.item:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+@media (width >= 768px) {
+  .trigger {
+    display: none;
+  }
+
+  .panel {
+    display: flex;
+    position: static;
+    flex-direction: row;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .item {
+    padding: 0 var(--space-3);
+    border: var(--border);
+    border-radius: var(--radius);
+    background: var(--color-bg);
+  }
+
+  .item:hover:enabled {
+    border-color: var(--color-border-strong);
+    background: var(--color-bg);
+  }
+
+  .item[data-tone='danger'] {
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+  }
+
+  .item:disabled {
+    border-color: var(--color-border);
+    background: var(--color-bg-subtle);
+    color: var(--color-text-disabled);
+  }
+}

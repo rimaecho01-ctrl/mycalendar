@@ -1,0 +1,105 @@
+.shell {
+  display: grid;
+  grid-template-areas:
+    'header'
+    'main';
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--header-height) minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--color-bg);
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-nav);
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-border-header);
+  background: var(--color-bg);
+}
+
+.logo {
+  color: var(--color-primary);
+  font-size: var(--font-xl);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.register {
+  display: none;
+  height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--color-primary);
+  color: var(--color-bg);
+  font: inherit;
+  font-size: var(--font-btn-lg);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.register:hover {
+  background: var(--color-primary-hover);
+}
+
+.navArea {
+  grid-area: nav;
+}
+
+.main {
+  grid-area: main;
+  min-width: 0;
+  padding: var(--space-4);
+  padding-bottom: calc(var(--bottom-tab-height) + var(--space-5));
+}
+
+.fab {
+  position: fixed;
+  right: var(--space-4);
+  bottom: calc(var(--bottom-tab-height) + var(--space-4));
+  z-index: var(--z-fab);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--fab-size);
+  height: var(--fab-size);
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--color-primary);
+  color: var(--color-bg);
+  box-shadow: var(--shadow-popover);
+  cursor: pointer;
+}
+
+@media (width >= 768px) {
+  .shell {
+    grid-template-areas:
+      'header header'
+      'nav main';
+    grid-template-columns: var(--sidebar-width-tablet) minmax(0, 1fr);
+  }
+
+  .register {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .main {
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .fab {
+    display: none;
+  }
+}
+
+@media (width >= 1024px) {
+  .shell {
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,128 @@
+:root {
+  /* 의미 색 */
+  --color-primary: #705af9;
+  --color-primary-hover: #5b45e6;
+  --color-primary-tint: #eeebfe;
+  --color-mine: #506ee2;
+  --color-success: #1f9d55;
+  --color-danger: #e1523a;
+  --color-sunday: #fe0000;
+  --color-sunday-muted: #ff8383;
+
+  /* 중립 */
+  --color-text: #222;
+  --color-text-secondary: #616161;
+  --color-text-muted: #959595;
+  --color-text-disabled: #c4c4c4;
+  --color-icon: #707070;
+  --color-bg: #fff;
+  --color-bg-subtle: #f8f8f8;
+  --color-bg-today: #f5fbfd;
+  --color-bg-banner: #f3f8fb;
+  --color-border: #e6e6e6;
+  --color-border-subtle: #f1f1f1;
+  --color-border-header: #e0e6ef;
+  --color-border-strong: #bdbdbd;
+
+  /* 경고 */
+  --color-bg-warning: #fff8e1;
+  --color-border-warning: #f0d98a;
+
+  /* 공유 소유자 팔레트(8색) */
+  --owner-1: #d9485f;
+  --owner-2: #e8803a;
+  --owner-3: #c9a227;
+  --owner-4: #3fa34d;
+  --owner-5: #1fa5a0;
+  --owner-6: #b04fc9;
+  --owner-7: #8a6d3b;
+  --owner-8: #6b7785;
+
+  /* 진행 상태 배지 */
+  --badge-not-started-fg: var(--color-text-secondary);
+  --badge-not-started-bg: var(--color-bg-subtle);
+  --badge-in-progress-fg: var(--color-mine);
+  --badge-in-progress-bg: #fff;
+  --badge-done-fg: var(--color-success);
+  --badge-done-bg: #e8f5ec;
+  --badge-overdue-fg: var(--color-danger);
+  --badge-overdue-bg: #fcece8;
+
+  /* 오버레이·토스트 */
+  --overlay-bg: rgb(0 0 0 / 40%);
+  --toast-bg: #222;
+
+  /* 글자 */
+  --font-family:
+    -apple-system, 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  --font-xs: 11px;
+  --font-sm: 12px;
+  --font-md: 13px;
+  --font-lg: 16px;
+  --font-xl: 18px;
+  --font-btn-lg: 14px;
+
+  /* 간격·모양 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --control-height: 32px;
+  --radius-sm: 2px;
+  --radius: 4px;
+  --radius-round: 999px;
+  --border: 1px solid var(--color-border);
+  --shadow-popover: 0 2px 8px rgb(0 0 0 / 12%);
+  --shadow-modal: 0 8px 24px rgb(0 0 0 / 18%);
+
+  /* 셸 치수 */
+  --header-height: 53px;
+  --sidebar-width: 220px;
+  --sidebar-width-tablet: 72px;
+  --bottom-tab-height: 56px;
+  --fab-size: 48px;
+  --modal-width: 560px;
+  --dialog-width: 360px;
+
+  /* 일정·캘린더 치수 */
+  --filter-panel-width: 240px;
+  --event-bar-width: 3px;
+  --day-number-size: 20px;
+  --dot-size: 6px;
+  --checkbox-size: 16px;
+  --toolbar-button-size: 28px;
+  --outline-width: 2px;
+  --cal-cell-min-height: 96px;
+  --time-axis-width: 80px;
+  --time-hour-height: 40px;
+  --allday-row-height: 20px;
+  --now-arrow-size: 6px;
+  --cal-timegrid-height: 560px;
+
+  /* 층(z-index) */
+  --z-nav: 10;
+  --z-fab: 20;
+  --z-overlay: 100;
+  --z-toast: 200;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --font-sm: 14px;
+    --control-height: 40px;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-family);
+  font-size: var(--font-sm);
+  color: var(--color-text);
+  background: var(--color-bg);
+}

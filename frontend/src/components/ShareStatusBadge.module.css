@@ -1,0 +1,30 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--badge-not-started-bg);
+  color: var(--badge-not-started-fg);
+  font-size: var(--font-xs);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* 대기 중: 진행 중과 같은 파랑 외곽. CANCELLED·STOPPED·UNSUBSCRIBED 는 기본(회색). */
+.badge[data-status='REQUESTED'] {
+  border-color: var(--badge-in-progress-fg);
+  background: var(--badge-in-progress-bg);
+  color: var(--badge-in-progress-fg);
+}
+
+.badge[data-status='APPROVED'] {
+  background: var(--badge-done-bg);
+  color: var(--badge-done-fg);
+}
+
+.badge[data-status='REJECTED'] {
+  background: var(--badge-overdue-bg);
+  color: var(--badge-overdue-fg);
+}

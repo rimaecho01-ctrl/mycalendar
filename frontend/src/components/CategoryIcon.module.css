@@ -1,0 +1,22 @@
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-round);
+  background: var(--color-mine);
+  color: var(--color-bg);
+  font-size: var(--font-xs);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.icon[data-size='sm'] {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.icon[data-size='md'] {
+  width: calc(var(--space-4) + var(--space-1));
+  height: calc(var(--space-4) + var(--space-1));
+}

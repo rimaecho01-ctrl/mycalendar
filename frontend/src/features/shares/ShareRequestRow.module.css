@@ -1,0 +1,91 @@
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2);
+  border-bottom: var(--border);
+  list-style: none;
+}
+
+.main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.name {
+  min-width: 0;
+  font-size: var(--font-md);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.time {
+  margin: 0;
+  font-size: var(--font-xs);
+  color: var(--color-text-muted);
+}
+
+/* 목록에서는 사유를 3줄까지만 보인다. 전체는 검토 모달에서 본다. */
+.reason {
+  display: -webkit-box;
+  margin: 0;
+  font-size: var(--font-sm);
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--font-sm);
+  color: var(--color-text-secondary);
+}
+
+.actions > button {
+  height: var(--control-height);
+}
+
+.review {
+  border: 1px solid var(--color-primary);
+  background: var(--color-bg);
+  color: var(--color-primary);
+}
+
+@media (width < 768px) {
+  .actions {
+    width: 100%;
+  }
+
+  .actions > button {
+    flex: 1 1 100%;
+  }
+}
+
+@media (width < 768px) {
+  .approvedLink {
+    display: inline-flex;
+    align-items: center;
+    height: var(--control-height);
+  }
+}

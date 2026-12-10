@@ -1,0 +1,112 @@
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  margin-bottom: var(--space-3);
+}
+
+.arrow {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--toolbar-button-size);
+  height: var(--toolbar-button-size);
+  padding: 0;
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  color: var(--color-icon);
+  cursor: pointer;
+}
+
+.flip svg {
+  transform: scaleX(-1);
+}
+
+.days {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day {
+  flex: 1;
+  min-width: 0;
+}
+
+.button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-1) 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.button[aria-pressed='true'] {
+  outline: var(--outline-width) solid var(--color-mine);
+  outline-offset: calc(var(--outline-width) * -1);
+}
+
+.weekday {
+  font-size: var(--font-xs);
+  color: var(--color-text-secondary);
+}
+
+.number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--day-number-size);
+  height: var(--day-number-size);
+  border-radius: var(--radius-round);
+  font-size: var(--font-sm);
+  line-height: 1;
+}
+
+.number[data-today='true'] {
+  background: var(--color-mine);
+  color: var(--color-bg);
+}
+
+.day[data-sunday='true'] .weekday,
+.day[data-sunday='true'] .number:not([data-today='true']) {
+  color: var(--color-sunday);
+}
+
+.dots {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--dot-size);
+}
+
+.dot {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: var(--radius-round);
+}
+
+.extra {
+  font-size: var(--font-xs);
+  color: var(--color-text-secondary);
+}
+
+@media (width < 768px) {
+  .arrow {
+    width: var(--control-height);
+    height: var(--control-height);
+  }
+}

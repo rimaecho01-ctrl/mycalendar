@@ -1,0 +1,219 @@
+.layout {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+}
+
+.progress {
+  height: calc(var(--space-1) / 2);
+  margin-bottom: var(--space-1);
+  background: var(--color-primary);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* ST-10 도구 줄 */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.view,
+.today,
+.square,
+.create {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--toolbar-button-size);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: var(--font-sm);
+  cursor: pointer;
+}
+
+.views {
+  display: inline-flex;
+}
+
+.view {
+  padding: 0 var(--space-3);
+  border: var(--border);
+  border-radius: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.view:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.view:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.view + .view {
+  margin-left: -1px;
+}
+
+.view[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-bg);
+  font-weight: 700;
+}
+
+/* 모바일 일 뷰: 막대 아래 제목 */
+.dayHeading {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-lg);
+  font-weight: 700;
+}
+
+.nav {
+  display: inline-flex;
+  gap: 1px;
+}
+
+.square,
+.today {
+  border: var(--border);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.square {
+  width: var(--toolbar-button-size);
+  padding: 0;
+  color: var(--color-icon);
+}
+
+.today {
+  padding: 0 var(--space-3);
+}
+
+.square:hover,
+.today:hover {
+  border-color: var(--color-border-strong);
+}
+
+.flip svg {
+  transform: scaleX(-1);
+}
+
+.month {
+  flex: 1;
+  margin: 0;
+  font-size: var(--font-lg);
+  font-weight: 700;
+}
+
+.create {
+  padding: 0 var(--space-3);
+  border: 0;
+  background: var(--color-primary);
+  color: var(--color-bg);
+  font-weight: 700;
+}
+
+.create:hover {
+  background: var(--color-primary-hover);
+}
+
+.notice {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--color-bg-subtle);
+  font-size: var(--font-md);
+  color: var(--color-text-secondary);
+}
+
+/* 모바일: 선택한 날짜의 일정 */
+.dayList {
+  margin-top: var(--space-4);
+}
+
+.dayHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: var(--space-2);
+  border-bottom: var(--border);
+}
+
+.dayTitle {
+  margin: 0;
+  font-size: var(--font-lg);
+}
+
+.dayCount {
+  font-size: var(--font-sm);
+  color: var(--color-text-secondary);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+}
+
+.createOnDate {
+  display: block;
+  width: 100%;
+  height: var(--control-height);
+  margin-top: var(--space-3);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  color: var(--color-primary);
+  font: inherit;
+  font-size: var(--font-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ST-07 모바일 터치 대상 최소 --control-height(40px) */
+@media (width < 768px) {
+  .view,
+  .today,
+  .square,
+  .create {
+    height: var(--control-height);
+  }
+
+  .square {
+    width: var(--control-height);
+  }
+
+  .view {
+    padding: 0 var(--space-4);
+  }
+}
+
+@media (width >= 1024px) {
+  .layout {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress {
+    animation: none;
+  }
+}

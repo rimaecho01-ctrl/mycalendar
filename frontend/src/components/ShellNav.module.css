@@ -1,0 +1,119 @@
+.nav {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--z-nav);
+  height: var(--bottom-tab-height);
+  border-top: var(--border);
+  background: var(--color-bg);
+}
+
+.list {
+  display: flex;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  flex: 1;
+  min-width: 0;
+}
+
+.link {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  height: 100%;
+  color: var(--color-text-secondary);
+  font-size: var(--font-xs);
+  text-decoration: none;
+}
+
+.link svg {
+  flex: none;
+  color: var(--color-icon);
+}
+
+.label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.active,
+.link[aria-current='page'] {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.active svg,
+.link[aria-current='page'] svg {
+  color: var(--color-primary);
+}
+
+.badge {
+  position: absolute;
+  top: var(--space-1);
+  left: calc(50% + var(--space-2));
+  min-width: 0;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-round);
+  background: var(--color-danger);
+  color: var(--color-bg);
+  font-size: var(--font-xs);
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+@media (width >= 768px) {
+  .nav {
+    position: sticky;
+    top: var(--header-height);
+    right: auto;
+    bottom: auto;
+    left: auto;
+    width: 100%;
+    height: calc(100dvh - var(--header-height));
+    border-top: 0;
+    border-right: var(--border);
+  }
+
+  .list {
+    flex-direction: column;
+  }
+
+  .list li {
+    flex: none;
+  }
+
+  .link {
+    height: auto;
+    padding: var(--space-3) var(--space-1);
+  }
+
+  .link:hover {
+    background: var(--color-bg-subtle);
+  }
+}
+
+@media (width >= 1024px) {
+  .link {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--font-sm);
+  }
+
+  .badge {
+    position: static;
+    margin-left: auto;
+  }
+}
