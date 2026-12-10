@@ -131,8 +131,8 @@ afterEach(() => {
 test('FE-03 로그인 화면은 제목·필드·보기 버튼·회원가입 링크를 보여 준다', () => {
   renderAt();
   expect(screen.getByRole('heading', { level: 1, name: '로그인' })).toBeTruthy();
-  expect(screen.getByText('MyCalendar')).toBeTruthy();
-  expect(screen.queryByRole('heading', { name: 'MyCalendar' })).toBeNull();
+  expect(screen.getByText('준오의 일정관리')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '준오의 일정관리' })).toBeNull();
   expect(emailInput()).toBeTruthy();
   expect(passwordInput()).toBeTruthy();
   expect(screen.getByRole('button', { name: '보기' })).toBeTruthy();

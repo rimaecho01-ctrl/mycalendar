@@ -6,7 +6,7 @@ export default function AuthLayout({ title, children }: { title: string; childre
   const titleId = useId();
   return (
     <main className={styles.page}>
-      <p className={styles.brand}>MyCalendar</p>
+      <p className={styles.brand}>준오의 일정관리</p>
       <section className={styles.card} aria-labelledby={titleId}>
         <h1 id={titleId} className={styles.title}>
           {title}
