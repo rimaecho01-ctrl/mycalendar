@@ -2,15 +2,17 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 버전 | v0.1 |
+| 문서 버전 | v0.3 |
 | 상태 | 초안 |
-| 최종 수정일 | 2026-12-08 |
+| 최종 수정일 | 2026-12-09 |
 | 기준 문서 | [1-domain-definition.md](1-domain-definition.md) v0.4, [2-prd.md](2-prd.md) v0.3, [3-user-scenario.md](3-user-scenario.md) v0.2, [4-wireframes.md](4-wireframes.md) v0.3 |
 
 ### 변경 이력
 
 | 버전 | 일자 | 작성자 | 변경 내용 |
 |---|---|---|---|
+| v0.3 | 2026-12-09 | Claude | 6.2 프론트 구조에 `routes.ts`(경로 상수)와 FE-04의 `components/`(앱 셸·모달·확인 다이얼로그·토스트 등)·`lib/`(KST 표시, 소유자 색) 반영. 규칙 변경 없음. |
+| v0.2 | 2026-12-09 | Claude | 6.2 프론트 구조에 `api/http.ts`·`api-error.ts`·`types.ts`와 `auth/` 세부 파일 반영(FE-02에서 client↔auth 순환 의존을 피하려 분리). 규칙 변경 없음. |
 | v0.1 | 2026-12-08 | system-architect (Claude) | 최초 작성. 공통·레이어·네이밍·테스트·설정/보안/운영 원칙, 프론트엔드·백엔드 디렉토리 구조, 미결·확인 사항 AQ-01~06. |
 
 > 표기: **[결정]** 기준 문서에서 확정된 내용 / **[가정]** 이 문서가 제안하는 내용(확인 필요). BR·UC·REQ는 도메인 정의서, FR·NFR·PQ·RK는 PRD, SC·F는 사용자 시나리오, SCR·W는 와이어프레임 ID다.
@@ -161,13 +163,17 @@ frontend/
 └── src/
     ├── main.tsx            # 진입점: 라우터·쿼리 클라이언트·인증 Provider 연결
     ├── App.tsx             # 라우트 정의, 보호 라우트(FR-03)
+    ├── routes.ts           # 경로 상수와 시작 화면(START_REDIRECT)
     ├── api/                # 서버 호출 전용(L-07)
-    │   ├── client.ts       # fetch 래퍼: Bearer 주입, 401 시 갱신 1회 후 재시도, 오류 형식 변환
+    │   ├── http.ts         # fetch 1회: URL·쿼리 조립, 오류 형식 변환, 로깅(토큰·갱신을 모름)
+    │   ├── client.ts       # 인증 요청 래퍼: Bearer 주입, 401 시 갱신 1회 후 재시도
+    │   ├── api-error.ts    # ApiError(status, code, message, details)
+    │   ├── types.ts        # 요청·응답 타입(swagger 기준)
     │   ├── auth.ts         # 가입·로그인·refresh·logout
     │   ├── categories.ts
     │   ├── schedules.ts
     │   └── share-requests.ts
-    ├── auth/               # 메모리 액세스 토큰, 앱 시작 시 refresh로 복원, RequireAuth
+    ├── auth/               # token-store(메모리 토큰·세션 상태), refresh-session(갱신 직렬화), 시작 시 복원, AuthProvider, RequireAuth
     ├── features/           # 기능별 화면과 그 화면 전용 컴포넌트·훅
     │   ├── auth/           # SCR-01 로그인, SCR-02 회원가입
     │   ├── calendar/       # SCR-05 월 뷰, SCR-06 주/일 뷰(P1), 드래그(P2)
