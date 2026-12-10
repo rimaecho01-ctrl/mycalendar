@@ -1,4 +1,7 @@
 {
+  "git": {
+    "deploymentEnabled": false
+  },
   "framework": null,
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
   "functions": { "api/index.ts": { "includeFiles": "swagger.yaml" } }
