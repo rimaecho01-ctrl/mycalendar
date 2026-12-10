@@ -1,6 +1,6 @@
-import express, { type Express } from 'express';
+import express, { type Express, type RequestHandler } from 'express';
 import cors from 'cors';
-import helmet from 'helmet';
+import helmetImport, { type HelmetOptions } from 'helmet';
 import cookieParser from 'cookie-parser';
 import { config } from './config.ts';
 import { swaggerDocs } from './swagger.ts';
@@ -13,6 +13,10 @@ import { occurrencesRouter } from './modules/schedules/occurrences.routes.ts';
 import { schedulesRouter } from './modules/schedules/schedules.routes.ts';
 import { shareRequestsRouter } from './modules/share-requests/share-requests.routes.ts';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.ts';
+
+// Vercel의 TS 컴파일은 helmet 기본 내보내기를 네임스페이스로 해석해 호출 불가 오류가 난다. 두 해석 모두 받는다.
+const helmet = ((helmetImport as unknown as { default?: unknown }).default ??
+  helmetImport) as unknown as (options?: HelmetOptions) => RequestHandler;
 
 // swagger.yaml의 보호 리소스 접두사. 모르는 경로는 인증 없이 404(L-11).
 const PROTECTED_PREFIXES = [
