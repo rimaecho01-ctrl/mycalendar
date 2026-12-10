@@ -2,3 +2,6 @@
 dist
 node_modules
 coverage
+
+# 운영 빌드용 공개 값(백엔드 주소). 비밀 값은 넣지 않는다.
+!.env.production
